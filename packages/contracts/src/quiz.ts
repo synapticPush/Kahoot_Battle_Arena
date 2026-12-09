@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PaginationQuerySchema } from './common.js';
+import { GameStatusSchema } from './game.js';
 import { MAX_QUESTIONS_PER_QUIZ, OptionalImageUrlSchema, QuestionSchema } from './question.js';
 
 export const QuizVisibilitySchema = z.enum(['PRIVATE', 'PUBLIC']);
@@ -9,7 +10,14 @@ export const ModerationStatusSchema = z.enum(['PENDING', 'APPROVED', 'REJECTED']
 export type ModerationStatus = z.infer<typeof ModerationStatusSchema>;
 
 export const QuizSortSchema = z
-  .enum(['updatedAt:desc', 'updatedAt:asc', 'title:asc', 'lastPlayedAt:desc'])
+  .enum([
+    'createdAt:desc',
+    'createdAt:asc',
+    'updatedAt:desc',
+    'updatedAt:asc',
+    'title:asc',
+    'lastPlayedAt:desc',
+  ])
   .default('updatedAt:desc');
 export type QuizSort = z.infer<typeof QuizSortSchema>;
 
@@ -33,6 +41,8 @@ export const QuizSummarySchema = z.object({
   lastPlayedAt: z.string().nullable(),
   updatedAt: z.string(),
   createdAt: z.string(),
+  latestGameId: z.string().nullable().optional(),
+  completedSessionsCount: z.number().int().min(0).optional(),
 });
 export type QuizSummary = z.infer<typeof QuizSummarySchema>;
 
@@ -77,3 +87,16 @@ export const ArchiveQuizDataSchema = z.object({
   archived: z.literal(true),
 });
 export type ArchiveQuizData = z.infer<typeof ArchiveQuizDataSchema>;
+
+export const QuizResultSessionItemSchema = z.object({
+  gameId: z.string(),
+  pin: z.string(),
+  status: GameStatusSchema,
+  endReason: z.string().nullable(),
+  partialReport: z.boolean(),
+  startedAt: z.string().nullable(),
+  endedAt: z.string().nullable(),
+  createdAt: z.string(),
+  totalPlayers: z.number().int().min(0),
+});
+export type QuizResultSessionItem = z.infer<typeof QuizResultSessionItemSchema>;

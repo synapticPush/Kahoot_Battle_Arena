@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Question } from '@ps04/contracts';
+import { BoundedTtlCache } from '../src/services/cache.js';
 import {
   computeAdjustedResponseMs,
   estimateMedianRttMs,
@@ -181,5 +182,38 @@ describe('Phase 2 scoring and fairness', () => {
     ]);
 
     expect(ranked.map((r) => r.playerId)).toEqual(['p4', 'p1', 'p2', 'p3']);
+  });
+});
+
+describe('BoundedTtlCache LRU eviction and prefix invalidation', () => {
+  it('enforces maxEntries LRU eviction, prefix invalidation, TTL expiration, and metrics', () => {
+    vi.useFakeTimers();
+    try {
+      const cache = new BoundedTtlCache<string>(2);
+      cache.set('quizzes:u1:p1', 'v1', 1000);
+      cache.set('quizzes:u1:p2', 'v2', 1000);
+
+      // Promote p1 so p2 becomes least-recently-used
+      expect(cache.get('quizzes:u1:p1')).toBe('v1');
+
+      // Inserting p3 evicts p2
+      cache.set('quiz:q3', 'v3', 1000);
+      expect(cache.get('quizzes:u1:p2')).toBeUndefined();
+      expect(cache.get('quizzes:u1:p1')).toBe('v1');
+      expect(cache.get('quiz:q3')).toBe('v3');
+      expect(cache.getMetrics().evictions).toBe(1);
+
+      // Prefix invalidation removes remaining quizzes:u1:* entries cleanly
+      expect(cache.invalidatePrefix('quizzes:u1:')).toBe(1);
+      expect(cache.get('quizzes:u1:p1')).toBeUndefined();
+
+      // TTL expiration evicts expired key on read
+      vi.advanceTimersByTime(1500);
+      expect(cache.get('quiz:q3')).toBeUndefined();
+      expect(cache.getMetrics().hits).toBe(3);
+      expect(cache.getMetrics().misses).toBeGreaterThanOrEqual(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

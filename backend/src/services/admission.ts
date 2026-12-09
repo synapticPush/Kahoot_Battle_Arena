@@ -177,7 +177,11 @@ export async function joinGameByPin(
     );
   }
 
-  const playerCount = await PlayerModel.countDocuments({ gameId: game._id, kicked: false });
+  const playerCount = await PlayerModel.countDocuments({
+    gameId: game._id,
+    kicked: false,
+    nicknameActive: true,
+  });
   if (playerCount >= config.maxPlayersPerGame) {
     throw new AppError(
       409,
@@ -199,6 +203,7 @@ export async function joinGameByPin(
       joinedAt: new Date(),
       connected: false,
       kicked: false,
+      nicknameActive: true,
     });
 
     return {

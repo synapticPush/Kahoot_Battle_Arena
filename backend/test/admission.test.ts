@@ -167,4 +167,44 @@ describe('Phase 1 game creation, PIN reservation, and player admission', () => {
     expect(blockedNick.status).toBe(400);
     expect(blockedNick.body.error.code).toBe(ErrorCode.INVALID_NICKNAME);
   });
+
+  it('allows rejoining with the same nickname after kick or disconnect while keeping active nicknames unique', async () => {
+    const { agent, quizId } = await createHostAndPlayableQuiz();
+    const gameRes = await agent.post(`${API_BASE_PATH}/games`).send({ quizId });
+    const { gameId, pin } = gameRes.body.data as { gameId: string; pin: string };
+
+    const joinOne = await request(app)
+      .post(`${API_BASE_PATH}/games/${pin}/join`)
+      .send({ nickname: 'Maya' });
+    expect(joinOne.status).toBe(201);
+
+    // While Maya is active, duplicate Maya is rejected
+    const dupActive = await request(app)
+      .post(`${API_BASE_PATH}/games/${pin}/join`)
+      .send({ nickname: '  maya ' });
+    expect(dupActive.status).toBe(409);
+    expect(dupActive.body.error.code).toBe(ErrorCode.NICKNAME_TAKEN);
+
+    // Simulate host kick -> nicknameActive becomes false
+    await PlayerModel.updateOne(
+      { _id: joinOne.body.data.playerId, gameId },
+      { $set: { kicked: true, connected: false, nicknameActive: false } },
+    );
+
+    const rejoinAfterKick = await request(app)
+      .post(`${API_BASE_PATH}/games/${pin}/join`)
+      .send({ nickname: 'Maya' });
+    expect(rejoinAfterKick.status).toBe(201);
+
+    // Simulate player disconnect -> nicknameActive becomes false
+    await PlayerModel.updateOne(
+      { _id: rejoinAfterKick.body.data.playerId, gameId },
+      { $set: { connected: false, nicknameActive: false } },
+    );
+
+    const rejoinAfterDisconnect = await request(app)
+      .post(`${API_BASE_PATH}/games/${pin}/join`)
+      .send({ nickname: 'maya' });
+    expect(rejoinAfterDisconnect.status).toBe(201);
+  });
 });

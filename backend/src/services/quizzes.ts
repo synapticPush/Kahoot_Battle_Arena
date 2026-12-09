@@ -7,15 +7,27 @@ import {
   type PaginatedData,
   type Question,
   type QuizDetail,
+  type QuizResultSessionItem,
   type QuizSort,
   type QuizSummary,
   type UpdateQuizRequest,
 } from '@ps04/contracts';
 import { AppError } from '../middleware/error.js';
+import { GameModel } from '../models/game.js';
+import { PlayerModel } from '../models/player.js';
 import { QuizModel, type QuizDocument } from '../models/quiz.js';
 import { invalidatePublicLibraryCache } from './admin.js';
+import {
+  QUIZ_DETAIL_CACHE_TTL_MS,
+  QUIZ_LIST_CACHE_TTL_MS,
+  backendCache,
+  invalidateQuizCaches,
+} from './cache.js';
 
-function toQuizSummary(doc: QuizDocument): QuizSummary {
+function toQuizSummary(
+  doc: QuizDocument,
+  meta?: { latestGameId: string | null; completedSessionsCount: number },
+): QuizSummary {
   return {
     id: String(doc._id),
     title: doc.title,
@@ -30,6 +42,7 @@ function toQuizSummary(doc: QuizDocument): QuizSummary {
     lastPlayedAt: doc.lastPlayedAt ? doc.lastPlayedAt.toISOString() : null,
     updatedAt: doc.updatedAt.toISOString(),
     createdAt: doc.createdAt.toISOString(),
+    ...(meta !== undefined ? meta : {}),
   };
 }
 
@@ -64,6 +77,8 @@ function normalizeQuestions(questions: Question[]): Question[] {
 }
 
 const SORT_MAP: Record<QuizSort, Record<string, SortOrder>> = {
+  'createdAt:desc': { createdAt: -1, updatedAt: -1 },
+  'createdAt:asc': { createdAt: 1, updatedAt: 1 },
   'updatedAt:desc': { updatedAt: -1 },
   'updatedAt:asc': { updatedAt: 1 },
   'title:asc': { title: 1, updatedAt: -1 },
@@ -78,6 +93,17 @@ export async function listOwnedQuizzes(
   ownerId: string,
   query: ListQuizzesQuery,
 ): Promise<PaginatedData<QuizSummary>> {
+  const cacheKey = `quizzes:user:${ownerId}:${JSON.stringify({
+    page: query.page,
+    limit: query.limit,
+    sort: query.sort,
+    search: query.search?.trim().toLowerCase() ?? '',
+  })}`;
+  const cached = backendCache.get<PaginatedData<QuizSummary>>(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   const filter: Record<string, unknown> = {
     ownerId: new mongoose.Types.ObjectId(ownerId),
     archivedAt: null,
@@ -92,17 +118,106 @@ export async function listOwnedQuizzes(
   const sort = SORT_MAP[query.sort] ?? SORT_MAP['updatedAt:desc'];
 
   const [docs, total] = await Promise.all([
-    QuizModel.find(filter).sort(sort).skip(skip).limit(query.limit).lean(),
+    QuizModel.find(filter)
+      .select(
+        'ownerId title description subject coverUrl visibility moderationStatus revision timesPlayed lastPlayedAt updatedAt createdAt questions.id',
+      )
+      .sort(sort)
+      .skip(skip)
+      .limit(query.limit)
+      .lean(),
     QuizModel.countDocuments(filter),
   ]);
 
-  return {
-    items: docs.map(toQuizSummary),
+  const metaByQuizId = new Map<
+    string,
+    { latestGameId: string | null; completedSessionsCount: number }
+  >();
+  if (docs.length > 0) {
+    const quizObjectIds = docs.map((d) => d._id);
+    const endedGames = await GameModel.find({
+      hostId: new mongoose.Types.ObjectId(ownerId),
+      quizId: { $in: quizObjectIds },
+      $or: [{ active: false }, { status: { $in: ['ENDED', 'INTERRUPTED'] } }],
+    })
+      .select('_id quizId endedAt createdAt')
+      .sort({ endedAt: -1, createdAt: -1 })
+      .lean();
+
+    for (const game of endedGames) {
+      const qId = String(game.quizId);
+      const existing = metaByQuizId.get(qId);
+      if (!existing) {
+        metaByQuizId.set(qId, {
+          latestGameId: String(game._id),
+          completedSessionsCount: 1,
+        });
+      } else {
+        existing.completedSessionsCount += 1;
+      }
+    }
+  }
+
+  const result: PaginatedData<QuizSummary> = {
+    items: docs.map((doc) =>
+      toQuizSummary(
+        doc,
+        metaByQuizId.get(String(doc._id)) ?? { latestGameId: null, completedSessionsCount: 0 },
+      ),
+    ),
     page: query.page,
     limit: query.limit,
     total,
     totalPages: Math.ceil(total / query.limit),
   };
+  backendCache.set(cacheKey, result, QUIZ_LIST_CACHE_TTL_MS);
+  return result;
+}
+
+export async function listQuizResultSessions(
+  ownerId: string,
+  quizId: string,
+): Promise<QuizResultSessionItem[]> {
+  const quiz = await findOwnedQuizDoc(ownerId, quizId);
+  const games = await GameModel.find({
+    quizId: quiz._id,
+    hostId: quiz.ownerId,
+    $or: [{ active: false }, { status: { $in: ['ENDED', 'INTERRUPTED'] } }],
+  })
+    .select('_id pin status endReason phase completedRounds startedAt endedAt createdAt')
+    .sort({ endedAt: -1, createdAt: -1 })
+    .limit(25)
+    .lean();
+
+  if (games.length === 0) {
+    return [];
+  }
+
+  const gameIds = games.map((g) => g._id);
+  const playerCounts = await PlayerModel.aggregate<{ _id: mongoose.Types.ObjectId; count: number }>(
+    [
+      { $match: { gameId: { $in: gameIds }, kicked: false } },
+      { $group: { _id: '$gameId', count: { $sum: 1 } } },
+    ],
+  );
+  const countMap = new Map(playerCounts.map((row) => [String(row._id), row.count]));
+
+  return games.map((game) => ({
+    gameId: String(game._id),
+    pin: game.pin,
+    status: game.status,
+    endReason: game.endReason ?? null,
+    partialReport:
+      game.status === 'INTERRUPTED' ||
+      game.endReason === 'HOST_ENDED_EARLY' ||
+      game.endReason === 'HOST_DISCONNECTED_TIMEOUT' ||
+      game.endReason === 'SERVER_RESTART' ||
+      (game.completedRounds?.length ?? 0) < quiz.questions.length,
+    startedAt: game.startedAt ? game.startedAt.toISOString() : null,
+    endedAt: game.endedAt ? game.endedAt.toISOString() : null,
+    createdAt: game.createdAt.toISOString(),
+    totalPlayers: countMap.get(String(game._id)) ?? 0,
+  }));
 }
 
 export async function createQuiz(ownerId: string, input: CreateQuizRequest): Promise<QuizDetail> {
@@ -118,6 +233,7 @@ export async function createQuiz(ownerId: string, input: CreateQuizRequest): Pro
     revision: 1,
   });
 
+  invalidateQuizCaches(ownerId);
   invalidatePublicLibraryCache();
   return toQuizDetail(doc);
 }
@@ -140,8 +256,16 @@ export async function findOwnedQuizDoc(ownerId: string, quizId: string): Promise
 }
 
 export async function getOwnedQuiz(ownerId: string, quizId: string): Promise<QuizDetail> {
+  const cacheKey = `quiz:${ownerId}:${quizId}`;
+  const cached = backendCache.get<QuizDetail>(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   const doc = await findOwnedQuizDoc(ownerId, quizId);
-  return toQuizDetail(doc);
+  const detail = toQuizDetail(doc);
+  backendCache.set(cacheKey, detail, QUIZ_DETAIL_CACHE_TTL_MS);
+  return detail;
 }
 
 export async function updateOwnedQuiz(
@@ -189,6 +313,7 @@ export async function updateOwnedQuiz(
     );
   }
 
+  invalidateQuizCaches(ownerId, quizId);
   invalidatePublicLibraryCache();
   return toQuizDetail(updated);
 }
@@ -199,6 +324,7 @@ export async function archiveOwnedQuiz(
 ): Promise<{ id: string; archived: true }> {
   const existing = await findOwnedQuizDoc(ownerId, quizId);
   await QuizModel.updateOne({ _id: existing._id }, { $set: { archivedAt: new Date() } });
+  invalidateQuizCaches(ownerId, quizId);
   invalidatePublicLibraryCache();
   return { id: String(existing._id), archived: true };
 }
@@ -251,5 +377,6 @@ export async function duplicateQuiz(
     revision: 1,
   });
 
+  invalidateQuizCaches(ownerId);
   return toQuizDetail(copy);
 }

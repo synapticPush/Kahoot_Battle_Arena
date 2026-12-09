@@ -6,8 +6,11 @@ import { API_BASE_PATH, ErrorCode } from '@ps04/contracts';
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { AuthSessionModel } from '../src/models/auth-session.js';
+import { GameModel } from '../src/models/game.js';
+import { PlayerModel } from '../src/models/player.js';
 import { QuizModel } from '../src/models/quiz.js';
 import { UserModel } from '../src/models/user.js';
+import { invalidateQuizCaches } from '../src/services/cache.js';
 
 describe('Phase 1 quiz CRUD, validation, revisions, and ownership', () => {
   let mongoServer: MongoMemoryServer;
@@ -21,6 +24,8 @@ describe('Phase 1 quiz CRUD, validation, revisions, and ownership', () => {
       UserModel.syncIndexes(),
       AuthSessionModel.syncIndexes(),
       QuizModel.syncIndexes(),
+      GameModel.syncIndexes(),
+      PlayerModel.syncIndexes(),
     ]);
   }, 120000);
 
@@ -34,6 +39,8 @@ describe('Phase 1 quiz CRUD, validation, revisions, and ownership', () => {
       UserModel.deleteMany({}),
       AuthSessionModel.deleteMany({}),
       QuizModel.deleteMany({}),
+      GameModel.deleteMany({}),
+      PlayerModel.deleteMany({}),
     ]);
   });
 
@@ -184,5 +191,101 @@ describe('Phase 1 quiz CRUD, validation, revisions, and ownership', () => {
 
     const afterArchive = await owner.agent.get(`${API_BASE_PATH}/quizzes/${quizId}`);
     expect(afterArchive.status).toBe(404);
+  });
+
+  it('sorts owned quizzes date-wise with pagination and lists completed game results', async () => {
+    const owner = await registerAgent('datesort@example.com');
+
+    const first = await owner.agent.post(`${API_BASE_PATH}/quizzes`).send({
+      title: 'Quiz Alpha',
+      questions: [
+        {
+          id: 'q1',
+          type: 'TRUE_FALSE',
+          text: 'Sky is blue?',
+          options: [
+            { id: 't', text: 'True', isCorrect: true },
+            { id: 'f', text: 'False', isCorrect: false },
+          ],
+          timeLimitSec: 15,
+          multiplier: 1,
+          order: 0,
+        },
+      ],
+    });
+    const second = await owner.agent.post(`${API_BASE_PATH}/quizzes`).send({
+      title: 'Quiz Beta',
+    });
+
+    const firstId = first.body.data.id as string;
+    const secondId = second.body.data.id as string;
+
+    // Force distinct timestamps so createdAt ordering is deterministic
+    await QuizModel.updateOne(
+      { _id: firstId },
+      { $set: { createdAt: new Date('2026-01-01T10:00:00.000Z') } },
+    );
+    await QuizModel.updateOne(
+      { _id: secondId },
+      { $set: { createdAt: new Date('2026-01-02T10:00:00.000Z') } },
+    );
+
+    const newest = await owner.agent.get(
+      `${API_BASE_PATH}/quizzes?sort=createdAt:desc&limit=1&page=1`,
+    );
+    expect(newest.status).toBe(200);
+    expect(newest.body.data.total).toBe(2);
+    expect(newest.body.data.totalPages).toBe(2);
+    expect(newest.body.data.items[0].id).toBe(secondId);
+
+    const oldest = await owner.agent.get(
+      `${API_BASE_PATH}/quizzes?sort=createdAt:asc&limit=1&page=1`,
+    );
+    expect(oldest.status).toBe(200);
+    expect(oldest.body.data.items[0].id).toBe(firstId);
+
+    // Create a completed game session for Quiz Alpha and verify summary + results list
+    const createdGame = await GameModel.create({
+      quizId: new mongoose.Types.ObjectId(firstId),
+      hostId: new mongoose.Types.ObjectId(owner.userId),
+      pin: '888999',
+      active: false,
+      locked: false,
+      status: 'ENDED',
+      phase: 'PODIUM',
+      currentIndex: 0,
+      endReason: 'COMPLETED',
+      endedAt: new Date('2026-01-03T12:00:00.000Z'),
+      quizSnapshot: {
+        quizId: firstId,
+        title: 'Quiz Alpha',
+        description: '',
+        subject: 'General',
+        coverUrl: '',
+        revision: 1,
+        questions: first.body.data.questions,
+      },
+    });
+    await PlayerModel.create({
+      gameId: createdGame._id,
+      nickname: 'TopStudent',
+      nicknameKey: 'topstudent',
+      tokenHash: 'hash_abc_123',
+      score: 950,
+    });
+    invalidateQuizCaches(owner.userId, firstId);
+
+    const listAfterGame = await owner.agent.get(`${API_BASE_PATH}/quizzes?sort=createdAt:asc`);
+    const alphaSummary = listAfterGame.body.data.items.find(
+      (q: { id: string }) => q.id === firstId,
+    );
+    expect(alphaSummary.completedSessionsCount).toBe(1);
+    expect(alphaSummary.latestGameId).toBe(String(createdGame._id));
+
+    const resultsRes = await owner.agent.get(`${API_BASE_PATH}/quizzes/${firstId}/results`);
+    expect(resultsRes.status).toBe(200);
+    expect(resultsRes.body.data).toHaveLength(1);
+    expect(resultsRes.body.data[0].pin).toBe('888999');
+    expect(resultsRes.body.data[0].totalPlayers).toBe(1);
   });
 });

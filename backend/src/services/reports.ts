@@ -10,6 +10,7 @@ import {
 import { AppError } from '../middleware/error.js';
 import { GameModel } from '../models/game.js';
 import { PlayerModel } from '../models/player.js';
+import { COMPLETED_REPORT_CACHE_TTL_MS, backendCache } from './cache.js';
 import type { CompletedRoundSummary, PlayerAnswerOutcomeRecord } from './checkpoints.js';
 
 function roundToOneDecimal(value: number): number {
@@ -30,6 +31,12 @@ export function sanitizeCsvCell(raw: string | number | boolean | null | undefine
 export async function getGameReport(hostId: string, gameId: string): Promise<GameReport> {
   if (!mongoose.isValidObjectId(gameId)) {
     throw new AppError(404, ErrorCode.NOT_FOUND, 'Game report not found');
+  }
+
+  const cacheKey = `reports:game:${gameId}:${hostId}`;
+  const cached = backendCache.get<GameReport>(cacheKey);
+  if (cached) {
+    return cached;
   }
 
   const game = await GameModel.findById(gameId).lean();
@@ -101,6 +108,7 @@ export async function getGameReport(hostId: string, gameId: string): Promise<Gam
     .slice(0, 3);
 
   const playerDocs = await PlayerModel.find({ gameId: game._id, kicked: false })
+    .select('_id nickname score totalResponseMs answers')
     .sort({ score: -1, totalResponseMs: 1, joinedAt: 1 })
     .lean();
 
@@ -164,7 +172,7 @@ export async function getGameReport(hostId: string, gameId: string): Promise<Gam
     game.endReason === 'SERVER_RESTART' ||
     roundsByIndex.size < snapshotQuestions.length;
 
-  return {
+  const report: GameReport = {
     game: {
       id: String(game._id),
       pin: game.pin,
@@ -188,6 +196,9 @@ export async function getGameReport(hostId: string, gameId: string): Promise<Gam
     hardestQuestions,
     players,
   };
+
+  backendCache.set(cacheKey, report, COMPLETED_REPORT_CACHE_TTL_MS);
+  return report;
 }
 
 export function formatGameReportCsv(report: GameReport): string {

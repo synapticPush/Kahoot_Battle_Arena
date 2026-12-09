@@ -9,6 +9,7 @@ import {
   type ListQuizzesQuery,
   type PaginatedData,
   type QuizDetail,
+  type QuizResultSessionItem,
   type QuizSummary,
 } from '@ps04/contracts';
 import type { AppConfig } from '../config.js';
@@ -20,6 +21,7 @@ import {
   duplicateQuiz,
   getOwnedQuiz,
   listOwnedQuizzes,
+  listQuizResultSessions,
   updateOwnedQuiz,
 } from '../services/quizzes.js';
 
@@ -60,6 +62,19 @@ export function createQuizzesRouter(config: AppConfig): Router {
     try {
       const data = await getOwnedQuiz(req.auth!.userId, String(req.params.id));
       const payload: ApiSuccessResponse<QuizDetail> = {
+        success: true,
+        data,
+      };
+      res.status(200).json(payload);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/:id/results', async (req, res, next) => {
+    try {
+      const data = await listQuizResultSessions(req.auth!.userId, String(req.params.id));
+      const payload: ApiSuccessResponse<QuizResultSessionItem[]> = {
         success: true,
         data,
       };

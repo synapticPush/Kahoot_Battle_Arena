@@ -4,6 +4,7 @@ import {
   persistGameFinish,
   persistGameLock,
   persistGamePhase,
+  persistPlayerDisconnect,
   persistPlayerKick,
   persistPlayerRename,
   persistRoundCheckpoint,
@@ -37,6 +38,7 @@ export class GameRegistry {
       savePhase: persistGamePhase,
       saveLock: persistGameLock,
       saveKick: persistPlayerKick,
+      saveDisconnect: persistPlayerDisconnect,
       saveRename: persistPlayerRename,
     },
   ) {
@@ -96,6 +98,7 @@ export class GameRegistry {
       joinOrder: index,
       connected: false,
       kicked: p.kicked,
+      nicknameActive: p.nicknameActive ?? !p.kicked,
       score: p.score,
       streak: p.streak,
       totalResponseMs: p.totalResponseMs,

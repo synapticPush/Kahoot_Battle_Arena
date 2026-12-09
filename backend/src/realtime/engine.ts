@@ -66,6 +66,7 @@ export interface EnginePlayerState {
   joinOrder: number;
   connected: boolean;
   kicked: boolean;
+  nicknameActive?: boolean;
   score: number;
   streak: number;
   totalResponseMs: number;
@@ -112,6 +113,7 @@ export interface EnginePersistence {
   }): Promise<void>;
   saveLock?(gameId: string, locked: boolean): Promise<void>;
   saveKick?(gameId: string, playerId: string): Promise<void>;
+  saveDisconnect?(gameId: string, playerId: string): Promise<void>;
   saveRename?(
     gameId: string,
     playerId: string,
@@ -194,6 +196,10 @@ export class GameEngine {
   private partialReport = false;
 
   private readonly players = new Map<string, EnginePlayerState>();
+  private readonly activeNicknameKeys = new Set<string>();
+  private readonly totalEligibleIds = new Set<string>();
+  private readonly connectedEligibleIds = new Set<string>();
+  private readonly connectedSubmittedIds = new Set<string>();
   private readonly playerResults = new Map<string, PlayerResultPayload>();
   private readonly playerFinalStandings = new Map<string, PlayerPodiumPayload>();
   private readonly previousRanks = new Map<string, number>();
@@ -233,8 +239,35 @@ export class GameEngine {
     this.currentIndex = init.currentIndex;
 
     for (const player of init.players) {
-      this.players.set(player.playerId, player);
+      const nicknameActive = player.nicknameActive ?? !player.kicked;
+      this.players.set(player.playerId, {
+        ...player,
+        nicknameActive,
+      });
+      if (!player.kicked) {
+        this.totalEligibleIds.add(player.playerId);
+        if (player.connected) {
+          this.connectedEligibleIds.add(player.playerId);
+        }
+        if (nicknameActive) {
+          this.activeNicknameKeys.add(player.nicknameKey);
+        }
+      }
     }
+  }
+
+  private syncActiveNicknameKeys(): void {
+    this.activeNicknameKeys.clear();
+    for (const p of this.players.values()) {
+      if (!p.kicked && p.nicknameActive !== false) {
+        this.activeNicknameKeys.add(p.nicknameKey);
+      }
+    }
+  }
+
+  isNicknameActive(rawNickname: string): boolean {
+    const key = normalizeNicknameKey(normalizeNicknameDisplay(rawNickname));
+    return this.activeNicknameKeys.has(key);
   }
 
   private enqueue<T>(task: () => Promise<T> | T): Promise<T> {
@@ -275,7 +308,7 @@ export class GameEngine {
 
   private getLobbyPlayers(): LobbyPlayerSummary[] {
     return Array.from(this.players.values())
-      .filter((p) => !p.kicked)
+      .filter((p) => !p.kicked && p.nicknameActive !== false)
       .sort((a, b) => a.joinOrder - b.joinOrder)
       .map((p) => ({
         playerId: p.playerId,
@@ -286,19 +319,11 @@ export class GameEngine {
   }
 
   private getConnectedEligibleCount(): number {
-    let count = 0;
-    for (const p of this.players.values()) {
-      if (!p.kicked && p.connected) count += 1;
-    }
-    return count;
+    return this.connectedEligibleIds.size;
   }
 
   private getTotalEligibleCount(): number {
-    let count = 0;
-    for (const p of this.players.values()) {
-      if (!p.kicked) count += 1;
-    }
-    return count;
+    return this.totalEligibleIds.size;
   }
 
   private scheduleLobbyBroadcast(): void {
@@ -443,6 +468,14 @@ export class GameEngine {
   }): Promise<void> {
     return this.enqueue(() => {
       if (this.players.has(player.playerId)) return;
+      for (const existing of this.players.values()) {
+        if (
+          existing.nicknameKey === player.nicknameKey &&
+          (existing.kicked || !existing.connected)
+        ) {
+          existing.nicknameActive = false;
+        }
+      }
       this.players.set(player.playerId, {
         playerId: player.playerId,
         nickname: player.nickname,
@@ -451,12 +484,15 @@ export class GameEngine {
         joinOrder: this.players.size,
         connected: false,
         kicked: false,
+        nicknameActive: true,
         score: 0,
         streak: 0,
         totalResponseMs: 0,
         rttSamplesMs: [],
         answers: new Map(),
       });
+      this.totalEligibleIds.add(player.playerId);
+      this.syncActiveNicknameKeys();
       this.scheduleLobbyBroadcast();
     });
   }
@@ -544,6 +580,14 @@ export class GameEngine {
       const player = this.players.get(playerId);
       if (!player || player.kicked) return null;
       player.connected = true;
+      this.connectedEligibleIds.add(playerId);
+      if (this.phase === 'QUESTION' && this.currentSubmissions.has(playerId)) {
+        this.connectedSubmittedIds.add(playerId);
+      }
+      if (!this.activeNicknameKeys.has(player.nicknameKey)) {
+        player.nicknameActive = true;
+        this.activeNicknameKeys.add(player.nicknameKey);
+      }
       if (this.phase === 'LOBBY') {
         this.scheduleLobbyBroadcast();
       }
@@ -552,10 +596,15 @@ export class GameEngine {
   }
 
   onPlayerDisconnected(playerId: string): Promise<void> {
-    return this.enqueue(() => {
+    return this.enqueue(async () => {
       const player = this.players.get(playerId);
       if (!player) return;
       player.connected = false;
+      player.nicknameActive = false;
+      this.connectedEligibleIds.delete(playerId);
+      this.connectedSubmittedIds.delete(playerId);
+      this.syncActiveNicknameKeys();
+      await this.persistence.saveDisconnect?.(this.gameId, playerId);
       if (this.phase === 'LOBBY') {
         this.scheduleLobbyBroadcast();
       }
@@ -979,6 +1028,11 @@ export class GameEngine {
 
       player.kicked = true;
       player.connected = false;
+      player.nicknameActive = false;
+      this.totalEligibleIds.delete(playerId);
+      this.connectedEligibleIds.delete(playerId);
+      this.connectedSubmittedIds.delete(playerId);
+      this.syncActiveNicknameKeys();
       this.stateVersion += 1;
 
       await this.persistence.saveKick?.(this.gameId, playerId);
@@ -1025,7 +1079,12 @@ export class GameEngine {
 
       const nicknameKey = normalizeNicknameKey(nickname);
       for (const other of this.players.values()) {
-        if (other.playerId !== playerId && !other.kicked && other.nicknameKey === nicknameKey) {
+        if (
+          other.playerId !== playerId &&
+          !other.kicked &&
+          other.nicknameActive !== false &&
+          other.nicknameKey === nicknameKey
+        ) {
           return {
             ok: false,
             error: { code: ErrorCode.NICKNAME_TAKEN, message: 'That nickname is already taken' },
@@ -1035,6 +1094,8 @@ export class GameEngine {
 
       player.nickname = nickname;
       player.nicknameKey = nicknameKey;
+      player.nicknameActive = true;
+      this.syncActiveNicknameKeys();
       this.stateVersion += 1;
 
       await this.persistence.saveRename?.(this.gameId, playerId, nickname, nicknameKey);
@@ -1192,22 +1253,17 @@ export class GameEngine {
         responseMs,
         signature,
       });
+      if (this.connectedEligibleIds.has(playerId)) {
+        this.connectedSubmittedIds.add(playerId);
+      }
 
       this.scheduleAnswerCountBroadcast();
 
-      // Early reveal if >= 1 connected eligible player and ALL connected eligible players answered (zero-alloc scan)
-      let connectedCount = 0;
-      let allConnectedAnswered = true;
-      for (const p of this.players.values()) {
-        if (!p.kicked && p.connected) {
-          connectedCount += 1;
-          if (!this.currentSubmissions.has(p.playerId)) {
-            allConnectedAnswered = false;
-            break;
-          }
-        }
-      }
-      if (connectedCount >= 1 && allConnectedAnswered) {
+      // Early reveal in O(1) once >= 1 connected eligible player and ALL connected eligible players submitted
+      if (
+        this.connectedEligibleIds.size >= 1 &&
+        this.connectedSubmittedIds.size >= this.connectedEligibleIds.size
+      ) {
         const index = this.currentIndex;
         // Release the answer acknowledgement before waiting on round persistence.
         void this.enqueue(async () => {
@@ -1235,6 +1291,7 @@ export class GameEngine {
     this.clearActiveTimer();
     this.leaderboardAdvanceAt = null;
     this.currentSubmissions.clear();
+    this.connectedSubmittedIds.clear();
     this.playerResults.clear();
     this.lastRevealPayload = null;
     this.lastLeaderboardPayload = null;

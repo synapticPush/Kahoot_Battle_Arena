@@ -3,6 +3,7 @@ import type { GamePhase, OptionDistribution, QuestionType } from '@ps04/contract
 import { GameModel } from '../models/game.js';
 import { PlayerModel } from '../models/player.js';
 import { QuizModel } from '../models/quiz.js';
+import { invalidateQuizCaches, invalidateReportCache } from './cache.js';
 
 export interface CompletedRoundSummary {
   questionIndex: number;
@@ -193,6 +194,8 @@ export async function persistGameFinish(input: FinishGameInput): Promise<void> {
         $set: { lastPlayedAt: input.endedAt },
       },
     );
+    invalidateQuizCaches(String(updated.hostId), input.quizId);
+    invalidateReportCache(input.gameId);
     return;
   }
 
@@ -209,6 +212,8 @@ export async function persistGameFinish(input: FinishGameInput): Promise<void> {
       },
     },
   );
+  invalidateQuizCaches(undefined, input.quizId);
+  invalidateReportCache(input.gameId);
 }
 
 export async function persistGameLock(gameId: string, locked: boolean): Promise<void> {
@@ -218,8 +223,38 @@ export async function persistGameLock(gameId: string, locked: boolean): Promise<
 export async function persistPlayerKick(gameId: string, playerId: string): Promise<void> {
   await PlayerModel.updateOne(
     { _id: playerId, gameId },
-    { $set: { kicked: true, connected: false } },
+    { $set: { kicked: true, connected: false, nicknameActive: false } },
   );
+}
+
+export async function persistPlayerDisconnect(gameId: string, playerId: string): Promise<void> {
+  await PlayerModel.updateOne(
+    { _id: playerId, gameId, kicked: false },
+    { $set: { connected: false, nicknameActive: false } },
+  );
+}
+
+export async function persistPlayerConnect(gameId: string, playerId: string): Promise<void> {
+  try {
+    await PlayerModel.updateOne(
+      { _id: playerId, gameId, kicked: false },
+      { $set: { connected: true, nicknameActive: true } },
+    );
+  } catch (error) {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error as { code?: number }).code === 11000
+    ) {
+      await PlayerModel.updateOne(
+        { _id: playerId, gameId, kicked: false },
+        { $set: { connected: true } },
+      );
+      return;
+    }
+    throw error;
+  }
 }
 
 export async function persistPlayerRename(

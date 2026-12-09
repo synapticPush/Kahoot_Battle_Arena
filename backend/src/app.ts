@@ -9,6 +9,7 @@ import type { AdminMetricsData } from '@ps04/contracts';
 import { API_BASE_PATH } from '@ps04/contracts';
 import { loadConfig, type AppConfig } from './config.js';
 import { createSameOriginCheck } from './middleware/auth.js';
+import { createGzipCompression } from './middleware/compression.js';
 import { errorHandler, notFoundHandler, requestIdMiddleware } from './middleware/error.js';
 import { createRateLimiters } from './middleware/rate-limit.js';
 import { createAdminRouter } from './routes/admin.js';
@@ -87,6 +88,7 @@ export function createApp(options: CreateAppOptions = {}): Application {
     }),
   );
   app.use(cookieParser());
+  app.use(createGzipCompression());
   app.use(express.json({ limit: '1mb' }));
   app.use(createSameOriginCheck(config));
 

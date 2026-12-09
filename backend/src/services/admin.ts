@@ -95,7 +95,14 @@ export async function listPublicLibraryQuizzes(
   const sort = LIBRARY_SORT_MAP[query.sort] ?? LIBRARY_SORT_MAP['updatedAt:desc'];
 
   const [docs, total] = await Promise.all([
-    QuizModel.find(filter).sort(sort).skip(skip).limit(query.limit).lean(),
+    QuizModel.find(filter)
+      .select(
+        'title description subject coverUrl visibility moderationStatus revision timesPlayed lastPlayedAt updatedAt createdAt questions.id',
+      )
+      .sort(sort)
+      .skip(skip)
+      .limit(query.limit)
+      .lean(),
     QuizModel.countDocuments(filter),
   ]);
 

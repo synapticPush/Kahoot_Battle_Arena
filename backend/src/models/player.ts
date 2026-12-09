@@ -39,6 +39,11 @@ const playerSchema = new mongoose.Schema(
       default: false,
       required: true,
     },
+    nicknameActive: {
+      type: Boolean,
+      default: true,
+      required: true,
+    },
     score: {
       type: Number,
       default: 0,
@@ -64,7 +69,10 @@ const playerSchema = new mongoose.Schema(
   },
 );
 
-playerSchema.index({ gameId: 1, nicknameKey: 1 }, { unique: true });
+playerSchema.index(
+  { gameId: 1, nicknameKey: 1 },
+  { unique: true, partialFilterExpression: { nicknameActive: true } },
+);
 playerSchema.index({ gameId: 1, tokenHash: 1 }, { unique: true });
 playerSchema.index({ gameId: 1, score: -1 });
 

@@ -9,6 +9,7 @@ import {
   type SocketCommandAck,
 } from '@ps04/contracts';
 import { PlayerModel } from '../models/player.js';
+import { persistPlayerConnect } from '../services/checkpoints.js';
 import type { Clock, TimerHandle } from './clock.js';
 import type { GameRegistry } from './registry.js';
 
@@ -119,6 +120,8 @@ export function registerPlayerHandlers(
           nicknameKey: playerDoc.nicknameKey,
           joinedAt: playerDoc.joinedAt.toISOString(),
         });
+
+        await persistPlayerConnect(engine.gameId, playerId);
 
         if (!socket.connected) return;
         boundGameId = engine.gameId;

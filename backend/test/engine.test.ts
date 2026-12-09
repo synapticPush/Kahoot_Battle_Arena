@@ -612,4 +612,57 @@ describe('Phase 2 GameEngine state machine', () => {
     engine.dispose();
     expect(clock.pendingTimers).toBe(0);
   });
+
+  it('releases normalized nicknames upon host kick or disconnect so players can rejoin cleanly', async () => {
+    const disconnected: string[] = [];
+    const { clock, engine } = createHarness({
+      persistence: {
+        async saveDisconnect(_g, playerId) {
+          disconnected.push(playerId);
+        },
+      },
+    });
+    await engine.onHostConnected();
+
+    expect(engine.isNicknameActive('Alice')).toBe(true);
+    expect(engine.isNicknameActive('  bob  ')).toBe(true);
+
+    // Kicking Alice releases her normalized nickname immediately
+    const kickRes = await engine.handleHostKick(engine.getHostSnapshot().stateVersion, 'p1');
+    expect(kickRes.ok).toBe(true);
+    expect(engine.isNicknameActive('alice')).toBe(false);
+    expect(engine.isNicknameActive('Bob')).toBe(true);
+
+    // Re-admitting a new session under Alice succeeds and restores active status
+    await engine.registerAdmittedPlayer({
+      playerId: 'p1-rejoin',
+      nickname: 'Alice',
+      nicknameKey: 'alice',
+      joinedAt: '2026-01-01T00:00:05.000Z',
+    });
+    await engine.onPlayerConnected('p1-rejoin');
+    expect(engine.isNicknameActive('Alice')).toBe(true);
+
+    // Disconnecting releases normalized nickname and triggers saveDisconnect
+    await engine.onPlayerDisconnected('p1-rejoin');
+    expect(disconnected).toContain('p1-rejoin');
+    expect(engine.isNicknameActive('alice')).toBe(false);
+
+    // Only Bob and non-disconnected active lobby players remain listed in lobby
+    await engine.registerAdmittedPlayer({
+      playerId: 'p1-rejoin-2',
+      nickname: 'Alice',
+      nicknameKey: 'alice',
+      joinedAt: '2026-01-01T00:00:06.000Z',
+    });
+    expect(engine.isNicknameActive('ALICE')).toBe(true);
+    const aliceEntries = engine
+      .getHostSnapshot()
+      .players.filter((p) => p.nickname.toLowerCase() === 'alice');
+    expect(aliceEntries).toHaveLength(1);
+    expect(aliceEntries[0]?.playerId).toBe('p1-rejoin-2');
+
+    engine.dispose();
+    expect(clock.pendingTimers).toBe(0);
+  });
 });
