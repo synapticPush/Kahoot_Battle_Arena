@@ -8,7 +8,13 @@ import { loadConfig } from '../src/config.js';
 import { AuthSessionModel } from '../src/models/auth-session.js';
 import { AiJobModel } from '../src/models/ai-job.js';
 import { UserModel } from '../src/models/user.js';
-import { MAX_AI_PROMPT_CHARS, withTransientRetry, type AiProvider } from '../src/services/ai.js';
+import {
+  MAX_AI_PROMPT_CHARS,
+  buildAiUserPrompt,
+  shuffleQuestionOptionsFisherYates,
+  withTransientRetry,
+  type AiProvider,
+} from '../src/services/ai.js';
 import type { ImageUploader } from '../src/services/media.js';
 import { extractPdfText, MAX_PDF_EXTRACT_CHARS } from '../src/services/pdf.js';
 
@@ -332,5 +338,73 @@ describe('Phase 3 AI generation, PDF parsing, and media upload', () => {
       .post(`${API_BASE_PATH}/media/images`)
       .attach('image', hugeImg, { filename: 'huge.png', contentType: 'image/png' });
     expect(hugeRes.status).toBe(413);
+  });
+
+  it('forwards custom AI specifications to prompt builder and preserves correctness when shuffling options', async () => {
+    const promptWithSpecs = buildAiUserPrompt({
+      source: 'TOPIC',
+      sourceText: 'Async JavaScript',
+      specifications: 'Include short Promise/async-await snippets and edge cases',
+    });
+    expect(promptWithSpecs).toContain('Async JavaScript');
+    expect(promptWithSpecs).toContain('Include short Promise/async-await snippets and edge cases');
+
+    const host = await registerHost('specs-ai@example.com');
+    const res = await host
+      .post(`${API_BASE_PATH}/ai/generate`)
+      .field('topic', 'Node.js Event Loop')
+      .field('count', '1')
+      .field('specifications', 'Focus on microtask queue vs macrotask queue')
+      .field('types', 'MCQ');
+    expect(res.status).toBe(201);
+    expect(lastPromptSeen).toContain('Focus on microtask queue vs macrotask queue');
+
+    // Deterministic Fisher-Yates shuffle moves option 0 (correct) cleanly while preserving IDs & isCorrect
+    const sampleMcq = {
+      id: 'q-shuffle',
+      type: 'MCQ' as const,
+      text: 'Which runs first?',
+      imageUrl: '',
+      options: [
+        { id: 'opt-a', text: 'Promise.then', isCorrect: true },
+        { id: 'opt-b', text: 'setTimeout', isCorrect: false },
+        { id: 'opt-c', text: 'setImmediate', isCorrect: false },
+        { id: 'opt-d', text: 'fs.readFile', isCorrect: false },
+      ],
+      acceptedAnswers: [],
+      timeLimitSec: 20,
+      multiplier: 1 as const,
+      order: 0,
+    };
+
+    // Deterministic RNG picking index 0 on first swap puts opt-a at the last slot (index 3)
+    const shuffled = shuffleQuestionOptionsFisherYates(sampleMcq, () => 0);
+    expect(shuffled.options).toHaveLength(4);
+    expect(shuffled.options[3]).toEqual({
+      id: 'opt-a',
+      text: 'Promise.then',
+      isCorrect: true,
+    });
+    expect(shuffled.options.filter((o) => o.isCorrect)).toHaveLength(1);
+
+    // TRUE_FALSE order remains untouched
+    const tf = {
+      id: 'q-tf',
+      type: 'TRUE_FALSE' as const,
+      text: 'JS is single-threaded?',
+      imageUrl: '',
+      options: [
+        { id: 't', text: 'True', isCorrect: true },
+        { id: 'f', text: 'False', isCorrect: false },
+      ],
+      acceptedAnswers: [],
+      timeLimitSec: 15,
+      multiplier: 1 as const,
+      order: 1,
+    };
+    expect(shuffleQuestionOptionsFisherYates(tf, () => 0).options.map((o) => o.id)).toEqual([
+      't',
+      'f',
+    ]);
   });
 });

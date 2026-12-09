@@ -4,6 +4,7 @@ import { QuestionSchema, QuestionTypeSchema } from './question.js';
 export const MAX_PDF_BYTES = 10 * 1024 * 1024;
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_AI_QUESTIONS_COUNT = 20;
+export const MAX_AI_SPECIFICATIONS_CHARS = 1000;
 
 export const AiSourceSchema = z.enum(['TOPIC', 'PDF']);
 export type AiSource = z.infer<typeof AiSourceSchema>;
@@ -42,6 +43,7 @@ export const AiGenerateFormSchema = z.object({
     z.array(QuestionTypeSchema).min(1).max(5).default(['MCQ']),
   ),
   difficulty: AiDifficultySchema.default('MEDIUM'),
+  specifications: z.string().trim().max(MAX_AI_SPECIFICATIONS_CHARS).optional(),
 });
 export type AiGenerateForm = z.infer<typeof AiGenerateFormSchema>;
 
