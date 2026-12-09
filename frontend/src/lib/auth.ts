@@ -1,6 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LoginRequest, RegisterRequest, UserPublic } from '@ps04/contracts';
-import { ApiClientError, apiGetMe, apiLogin, apiLogout, apiRegister } from './api';
+import {
+  ApiClientError,
+  apiGetMe,
+  apiLogin,
+  apiLogout,
+  apiRegister,
+  clearStoredAuthToken,
+  setStoredAuthToken,
+} from './api';
 
 export const authQueryKey = ['auth', 'me'] as const;
 
@@ -13,6 +21,7 @@ export function useAuth() {
         return data.user;
       } catch (error) {
         if (error instanceof ApiClientError && error.status === 401) {
+          clearStoredAuthToken();
           return null;
         }
         throw error;
@@ -36,6 +45,9 @@ export function useLoginMutation() {
   return useMutation({
     mutationFn: (input: LoginRequest) => apiLogin(input),
     onSuccess: (data) => {
+      if (data.token) {
+        setStoredAuthToken(data.token);
+      }
       queryClient.setQueryData(authQueryKey, data.user);
     },
   });
@@ -46,6 +58,9 @@ export function useRegisterMutation() {
   return useMutation({
     mutationFn: (input: RegisterRequest) => apiRegister(input),
     onSuccess: (data) => {
+      if (data.token) {
+        setStoredAuthToken(data.token);
+      }
       queryClient.setQueryData(authQueryKey, data.user);
     },
   });
@@ -55,7 +70,8 @@ export function useLogoutMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => apiLogout(),
-    onSuccess: () => {
+    onSettled: () => {
+      clearStoredAuthToken();
       queryClient.setQueryData(authQueryKey, null);
       queryClient.removeQueries({ queryKey: ['quizzes'] });
     },

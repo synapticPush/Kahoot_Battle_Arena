@@ -48,22 +48,60 @@ export class ApiClientError extends Error {
 
 const API_ORIGIN = (import.meta.env.VITE_API_URL ?? '').trim().replace(/\/+$/, '');
 const API_ROOT = `${API_ORIGIN}${API_BASE_PATH}`;
+export const AUTH_TOKEN_STORAGE_KEY = 'ps04_auth_token';
+
+export function getStoredAuthToken(): string | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const token = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+    return token && token.trim() ? token.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredAuthToken(token: string): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+  } catch {
+    // Ignore storage quota errors in restricted environments
+  }
+}
+
+export function clearStoredAuthToken(): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const isFormData = typeof FormData !== 'undefined' && init?.body instanceof FormData;
+  const headers = new Headers(init?.headers);
+  if (!isFormData && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  const storedToken = getStoredAuthToken();
+  if (storedToken && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${storedToken}`);
+  }
+
   const response = await fetch(`${API_ROOT}${path}`, {
-    credentials: 'include',
-    headers: {
-      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-      ...(init?.headers ?? {}),
-    },
     ...init,
+    credentials: 'include',
+    headers,
   });
 
   let payload: ApiResponse<T>;
   try {
     payload = (await response.json()) as ApiResponse<T>;
   } catch {
+    if (response.status === 401) {
+      clearStoredAuthToken();
+    }
     throw new ApiClientError(
       response.status,
       'INVALID_RESPONSE',
@@ -72,6 +110,9 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
   }
 
   if (!response.ok || !payload.success) {
+    if (response.status === 401) {
+      clearStoredAuthToken();
+    }
     const errorBody = !payload.success ? payload.error : undefined;
     throw new ApiClientError(
       response.status,
@@ -92,28 +133,40 @@ export function fetchHealthReady(): Promise<HealthReadyData> {
   return apiRequest<HealthReadyData>('/health/ready');
 }
 
-export function apiRegister(input: RegisterRequest): Promise<AuthUserData> {
-  return apiRequest<AuthUserData>('/auth/register', {
+export async function apiRegister(input: RegisterRequest): Promise<AuthUserData> {
+  const data = await apiRequest<AuthUserData>('/auth/register', {
     method: 'POST',
     body: JSON.stringify(input),
   });
+  if (data.token) {
+    setStoredAuthToken(data.token);
+  }
+  return data;
 }
 
-export function apiLogin(input: LoginRequest): Promise<AuthUserData> {
-  return apiRequest<AuthUserData>('/auth/login', {
+export async function apiLogin(input: LoginRequest): Promise<AuthUserData> {
+  const data = await apiRequest<AuthUserData>('/auth/login', {
     method: 'POST',
     body: JSON.stringify(input),
   });
+  if (data.token) {
+    setStoredAuthToken(data.token);
+  }
+  return data;
 }
 
 export function apiGetMe(): Promise<AuthUserData> {
   return apiRequest<AuthUserData>('/auth/me');
 }
 
-export function apiLogout(): Promise<LogoutData> {
-  return apiRequest<LogoutData>('/auth/logout', {
-    method: 'POST',
-  });
+export async function apiLogout(): Promise<LogoutData> {
+  try {
+    return await apiRequest<LogoutData>('/auth/logout', {
+      method: 'POST',
+    });
+  } finally {
+    clearStoredAuthToken();
+  }
 }
 
 export function apiListQuizzes(

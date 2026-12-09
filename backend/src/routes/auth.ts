@@ -34,7 +34,7 @@ export function createAuthRouter(config: AppConfig, options: AuthRouterOptions =
         res.cookie(config.cookieName, token, getSessionCookieOptions(config));
         const payload: ApiSuccessResponse<AuthUserData> = {
           success: true,
-          data: { user },
+          data: { user, token },
         };
         res.status(201).json(payload);
       } catch (error) {
@@ -49,7 +49,7 @@ export function createAuthRouter(config: AppConfig, options: AuthRouterOptions =
       res.cookie(config.cookieName, token, getSessionCookieOptions(config));
       const payload: ApiSuccessResponse<AuthUserData> = {
         success: true,
-        data: { user },
+        data: { user, token },
       };
       res.status(200).json(payload);
     } catch (error) {

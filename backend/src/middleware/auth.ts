@@ -28,10 +28,26 @@ interface SessionJwtPayload extends JwtPayload {
   role: UserRole;
 }
 
+function extractSessionToken(
+  authorizationHeader: string | undefined,
+  cookieToken: unknown,
+): string | undefined {
+  if (typeof authorizationHeader === 'string') {
+    const match = /^Bearer\s+(.+)$/i.exec(authorizationHeader.trim());
+    if (match?.[1]) {
+      return match[1].trim();
+    }
+  }
+  return typeof cookieToken === 'string' && cookieToken.length > 0 ? cookieToken : undefined;
+}
+
 export function createAuthMiddleware(config: AppConfig): RequestHandler {
   return async (req, _res, next) => {
     try {
-      const token = req.cookies?.[config.cookieName] as string | undefined;
+      const token = extractSessionToken(
+        req.header('authorization'),
+        req.cookies?.[config.cookieName],
+      );
       if (!token) {
         next(new AppError(401, ErrorCode.UNAUTHENTICATED, 'Authentication required'));
         return;

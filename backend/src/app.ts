@@ -83,6 +83,7 @@ export function createApp(options: CreateAppOptions = {}): Application {
         }
       },
       credentials: true,
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
     }),
   );
   app.use(cookieParser());

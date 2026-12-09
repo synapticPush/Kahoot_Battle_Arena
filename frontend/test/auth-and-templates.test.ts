@@ -7,6 +7,13 @@ import {
   toCreateQuizPayload,
 } from '../src/data/starter-templates';
 import {
+  AUTH_TOKEN_STORAGE_KEY,
+  apiRequest,
+  clearStoredAuthToken,
+  getStoredAuthToken,
+  setStoredAuthToken,
+} from '../src/lib/api';
+import {
   clearPlayerSession,
   getActivePlayerSession,
   getPlayerSessionByGameId,
@@ -225,5 +232,40 @@ describe('player-session localStorage persistence and recovery', () => {
     expect(getActivePlayerSession()).toBeNull();
     expect(getPlayerSessionForPin('654321')).toBeNull();
     expect(() => clearPlayerSession('g-err')).not.toThrow();
+  });
+
+  it('stores, attaches as Bearer header, and clears auth tokens on 401 responses', async () => {
+    setStoredAuthToken('jwt-sample-token-123');
+    expect(getStoredAuthToken()).toBe('jwt-sample-token-123');
+    expect(memoryStorage.getItem(AUTH_TOKEN_STORAGE_KEY)).toBe('jwt-sample-token-123');
+
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, data: { status: 'ok' } }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await apiRequest('/health/live');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(init.credentials).toBe('include');
+    const sentHeaders = init.headers as Headers;
+    expect(sentHeaders.get('Authorization')).toBe('Bearer jwt-sample-token-123');
+
+    // A 401 response clears the stored token
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      json: async () => ({
+        success: false,
+        error: { code: 'UNAUTHENTICATED', message: 'Expired' },
+      }),
+    });
+    await expect(apiRequest('/auth/me')).rejects.toMatchObject({ status: 401 });
+    expect(getStoredAuthToken()).toBeNull();
+
+    clearStoredAuthToken();
+    expect(getStoredAuthToken()).toBeNull();
   });
 });

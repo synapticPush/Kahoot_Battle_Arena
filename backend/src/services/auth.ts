@@ -24,25 +24,30 @@ function toUserPublic(user: UserDocument): UserPublic {
   };
 }
 
+function shouldUseCrossSiteCookie(config: AppConfig): boolean {
+  return (
+    config.nodeEnv === 'production' ||
+    config.allowedOrigins.some((origin) => origin.startsWith('https://'))
+  );
+}
+
 export function getSessionCookieOptions(config: AppConfig): CookieOptions {
-  const isProdHttps =
-    config.nodeEnv === 'production' && config.allowedOrigins.some((o) => o.startsWith('https://'));
+  const crossSite = shouldUseCrossSiteCookie(config);
   return {
     httpOnly: true,
-    sameSite: isProdHttps ? 'none' : 'lax',
-    secure: config.nodeEnv === 'production',
+    sameSite: crossSite ? 'none' : 'lax',
+    secure: crossSite,
     path: '/',
     maxAge: config.sessionTtlHours * 60 * 60 * 1000,
   };
 }
 
 export function getClearCookieOptions(config: AppConfig): CookieOptions {
-  const isProdHttps =
-    config.nodeEnv === 'production' && config.allowedOrigins.some((o) => o.startsWith('https://'));
+  const crossSite = shouldUseCrossSiteCookie(config);
   return {
     httpOnly: true,
-    sameSite: isProdHttps ? 'none' : 'lax',
-    secure: config.nodeEnv === 'production',
+    sameSite: crossSite ? 'none' : 'lax',
+    secure: crossSite,
     path: '/',
   };
 }

@@ -7,6 +7,7 @@ import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { AuthSessionModel } from '../src/models/auth-session.js';
 import { UserModel } from '../src/models/user.js';
+import { getClearCookieOptions, getSessionCookieOptions } from '../src/services/auth.js';
 
 describe('Phase 1 auth routes and session boundaries', () => {
   let mongoServer: MongoMemoryServer;
@@ -101,5 +102,51 @@ describe('Phase 1 auth routes and session boundaries', () => {
       .set('Origin', 'https://evil.example.com')
       .send({ email: 'carol@example.com', password: 'Password123!' });
     expect(crossOrigin.status).toBe(403);
+  });
+
+  it('supports Authorization Bearer token fallback and sets cross-site cookies for HTTPS/production', async () => {
+    const reg = await request(app).post(`${API_BASE_PATH}/auth/register`).send({
+      name: 'Bearer Host',
+      email: 'bearer@example.com',
+      password: 'Password123!',
+    });
+    expect(reg.status).toBe(201);
+    const token = reg.body.data.token as string;
+    expect(typeof token).toBe('string');
+    expect(token.length).toBeGreaterThan(20);
+
+    // Fetch /auth/me using only Authorization Bearer header (no cookie)
+    const meWithBearer = await request(app)
+      .get(`${API_BASE_PATH}/auth/me`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(meWithBearer.status).toBe(200);
+    expect(meWithBearer.body.data.user.email).toBe('bearer@example.com');
+
+    // Logout using Bearer header revokes the session
+    const logoutWithBearer = await request(app)
+      .post(`${API_BASE_PATH}/auth/logout`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(logoutWithBearer.status).toBe(200);
+
+    const meAfterLogout = await request(app)
+      .get(`${API_BASE_PATH}/auth/me`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(meAfterLogout.status).toBe(401);
+
+    // Cross-site cookie options for production or HTTPS origins
+    const httpsConfig = loadConfig({
+      NODE_ENV: 'test',
+      CORS_ORIGIN: 'https://kahoot-battle-arena.vercel.app',
+    });
+    expect(getSessionCookieOptions(httpsConfig)).toMatchObject({
+      httpOnly: true,
+      sameSite: 'none',
+      secure: true,
+    });
+    expect(getClearCookieOptions(httpsConfig)).toMatchObject({
+      httpOnly: true,
+      sameSite: 'none',
+      secure: true,
+    });
   });
 });

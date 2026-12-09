@@ -48,8 +48,15 @@ async function authenticateHostSocket(
   socket: Socket,
   config: AppConfig,
 ): Promise<{ ok: true; userId: string; role: UserRole } | { ok: false; ack: SocketCommandAck }> {
+  const authToken =
+    typeof socket.handshake.auth?.token === 'string' && socket.handshake.auth.token.trim()
+      ? socket.handshake.auth.token.trim()
+      : undefined;
+  const authHeader = socket.handshake.headers.authorization;
+  const bearerMatch =
+    typeof authHeader === 'string' ? /^Bearer\s+(.+)$/i.exec(authHeader.trim()) : null;
   const cookies = parseCookies(socket.handshake.headers.cookie);
-  const token = cookies[config.cookieName];
+  const token = authToken ?? bearerMatch?.[1]?.trim() ?? cookies[config.cookieName];
   if (!token) {
     return {
       ok: false,

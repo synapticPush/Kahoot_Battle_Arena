@@ -26,6 +26,7 @@ export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 
 export const AuthUserDataSchema = z.object({
   user: UserPublicSchema,
+  token: z.string().optional(),
 });
 export type AuthUserData = z.infer<typeof AuthUserDataSchema>;
 

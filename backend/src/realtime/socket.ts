@@ -30,6 +30,7 @@ export function createSocketServer(
     cors: {
       origin: config.allowedOrigins,
       credentials: true,
+      allowedHeaders: ['Content-Type', 'Authorization'],
     },
     pingInterval: 10_000,
     pingTimeout: 10_000,
