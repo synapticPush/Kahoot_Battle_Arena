@@ -1830,3 +1830,328 @@ code {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Dashboard Actions, Starter Templates & Arena Guide Modals */
+.dashboard-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.template-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(20, 6, 46, 0.78);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.template-modal-panel,
+.guide-modal-panel {
+  width: min(100%, 1040px);
+  max-height: min(92vh, 860px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.guide-modal-panel {
+  width: min(100%, 820px);
+}
+
+.template-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.template-search-input {
+  width: 100%;
+}
+
+.template-category-pills,
+.guide-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.template-workspace {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+.template-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  max-height: 500px;
+  overflow-y: auto;
+  padding-right: 0.2rem;
+}
+
+.template-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 0.3rem;
+  padding: 0.9rem 0.9rem 0.9rem 1rem;
+  border-radius: 14px;
+  border: 2px solid #e4e4e7;
+  border-bottom: 4px solid #cbd5e1;
+  background: #f8fafc;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  transition:
+    transform 0.1s ease,
+    border-color 0.14s ease,
+    background-color 0.14s ease;
+}
+
+.template-card:hover {
+  transform: translateY(-2px);
+  border-color: #a78bfa;
+}
+
+.template-card-selected {
+  border-color: var(--accent);
+  border-bottom-color: #2b0952;
+  background: #f3e8ff;
+}
+
+.template-card-accent {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 6px;
+}
+
+.template-card-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.template-card-icon {
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.template-card-badges {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.template-card-title {
+  font-size: 1rem;
+  color: var(--ink);
+}
+
+.template-card-sub {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.template-card-desc {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.template-preview-pane {
+  border: 2px solid #e4e4e7;
+  border-radius: 16px;
+  padding: 1rem;
+  background: #fafafa;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.template-preview-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 2px solid #e4e4e7;
+}
+
+.template-question-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  max-height: 410px;
+  overflow-y: auto;
+}
+
+.template-question-item {
+  background: #ffffff;
+  border: 2px solid #e4e4e7;
+  border-radius: 12px;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.template-question-prompt {
+  margin: 0;
+  font-weight: 700;
+  color: var(--ink);
+  font-size: 0.94rem;
+}
+
+.template-options-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.guide-section-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.score-simulator-card {
+  border: 2px solid #ddd6fe;
+  border-radius: 16px;
+  padding: 1rem;
+  background: #faf5ff;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.score-sim-controls {
+  display: grid;
+  gap: 0.85rem;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+}
+
+.guide-cards-grid {
+  display: grid;
+  gap: 0.85rem;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.guide-info-card {
+  border: 2px solid #e4e4e7;
+  border-bottom: 4px solid #cbd5e1;
+  border-radius: 14px;
+  padding: 0.9rem;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+
+.guide-info-card h4 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--ink);
+}
+
+.guide-info-card p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.shortcut-grid {
+  display: grid;
+  gap: 0.65rem;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 12px;
+  border: 2px solid #e4e4e7;
+  background: #f8fafc;
+}
+
+.shortcut-keys {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  min-width: 74px;
+  flex-shrink: 0;
+}
+
+.kbd-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  padding: 0.2rem 0.45rem;
+  border-radius: 8px;
+  border: 2px solid #cbd5e1;
+  border-bottom: 4px solid #94a3b8;
+  background: #ffffff;
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.shortcut-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.shortcut-action {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+@media (max-width: 860px) {
+  .template-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .template-list {
+    max-height: 260px;
+  }
+}
+
+@media (max-width: 420px) {
+  .template-modal-backdrop {
+    padding: 0.5rem;
+  }
+
+  .template-modal-panel,
+  .guide-modal-panel {
+    padding: 0.9rem;
+  }
+}

@@ -3,8 +3,10 @@ import { QRCodeSVG } from 'qrcode.react';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { CreateGameData, QuizSort, QuizSummary } from '@ps04/contracts';
+import { HelpGuideModal } from '../components/HelpGuideModal';
 import { QuizCard } from '../components/QuizCard';
 import { EmptyState, ErrorBanner, LoadingState } from '../components/RequestState';
+import { TemplatePickerModal } from '../components/TemplatePickerModal';
 import {
   ApiClientError,
   apiArchiveQuiz,
@@ -27,6 +29,8 @@ export function MyQuizzesPage() {
   const [newTitle, setNewTitle] = useState('');
   const [actionError, setActionError] = useState('');
   const [launchedGame, setLaunchedGame] = useState<CreateGameData | null>(null);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const quizzesQuery = useQuery({
     queryKey: ['quizzes', { page, sort, search }],
@@ -107,6 +111,13 @@ export function MyQuizzesPage() {
           QuizPulse
         </Link>
         <div className="topbar-actions">
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setGuideOpen(true)}
+          >
+            Arena Guide
+          </button>
           <Link to="/library" className="btn btn-secondary btn-sm">
             Public Library
           </Link>
@@ -136,23 +147,32 @@ export function MyQuizzesPage() {
             </p>
           </div>
 
-          <form className="create-quiz-form" onSubmit={handleCreateQuiz}>
-            <input
-              type="text"
-              className="input"
-              maxLength={140}
-              placeholder="New quiz title..."
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-            />
+          <div className="dashboard-header-actions">
             <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={createQuizMutation.isPending}
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setTemplatesOpen(true)}
             >
-              {createQuizMutation.isPending ? 'Creating...' : '+ New Quiz'}
+              Browse Starter Templates
             </button>
-          </form>
+            <form className="create-quiz-form" onSubmit={handleCreateQuiz}>
+              <input
+                type="text"
+                className="input"
+                maxLength={140}
+                placeholder="New quiz title..."
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+              />
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={createQuizMutation.isPending}
+              >
+                {createQuizMutation.isPending ? 'Creating...' : '+ New Quiz'}
+              </button>
+            </form>
+          </div>
         </div>
 
         <div className="filter-bar">
@@ -284,6 +304,8 @@ export function MyQuizzesPage() {
           </>
         )}
       </main>
+      <TemplatePickerModal open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
+      <HelpGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
     </div>
   );
 }
