@@ -8,7 +8,7 @@ import { loadConfig } from '../src/config.js';
 import { AuthSessionModel } from '../src/models/auth-session.js';
 import { AiJobModel } from '../src/models/ai-job.js';
 import { UserModel } from '../src/models/user.js';
-import type { AiProvider } from '../src/services/ai.js';
+import { MAX_AI_PROMPT_CHARS, withTransientRetry, type AiProvider } from '../src/services/ai.js';
 import type { ImageUploader } from '../src/services/media.js';
 import { extractPdfText, MAX_PDF_EXTRACT_CHARS } from '../src/services/pdf.js';
 
@@ -276,6 +276,36 @@ describe('Phase 3 AI generation, PDF parsing, and media upload', () => {
     expect(res.status).toBe(503);
     expect(res.body.error.code).toBe(ErrorCode.SERVICE_UNAVAILABLE);
     expect(res.body.error.message).toContain('GEMINI_API_KEY');
+  });
+
+  it('caps AI PDF prompt input at 10,000 characters and retries once on transient 429/503', async () => {
+    const host = await registerHost('cap-retry@example.com');
+    const longPdf = buildMinimalTextPdf('B'.repeat(15_000));
+    const res = await host
+      .post(`${API_BASE_PATH}/ai/generate`)
+      .field('count', '1')
+      .attach('pdf', longPdf, { filename: 'long.pdf', contentType: 'application/pdf' });
+    expect(res.status).toBe(201);
+    const bodyPrefix =
+      'Generate quiz questions strictly based on the following extracted document text:\n---\n';
+    const bodySuffix = '\n---';
+    expect(lastPromptSeen.length).toBe(bodyPrefix.length + MAX_AI_PROMPT_CHARS + bodySuffix.length);
+
+    let attempts = 0;
+    const controller = new AbortController();
+    const retried = await withTransientRetry(
+      async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw Object.assign(new Error('Rate limited'), { status: 429 });
+        }
+        return 'ok';
+      },
+      controller.signal,
+      10,
+    );
+    expect(retried).toBe('ok');
+    expect(attempts).toBe(2);
   });
 
   it('validates image signatures and size limits on /api/v1/media/images', async () => {

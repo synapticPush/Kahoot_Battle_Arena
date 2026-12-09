@@ -69,6 +69,61 @@ const QUESTION_RESPONSE_JSON_SCHEMA = {
   required: ['questions'],
 };
 
+export const MAX_AI_PROMPT_CHARS = 10_000;
+export const AI_RETRY_DELAY_MS = 2_000;
+
+export function isTransientAiError(error: unknown): boolean {
+  const status =
+    typeof error === 'object' && error !== null && 'status' in error
+      ? Number((error as { status?: unknown }).status)
+      : undefined;
+  if (status === 429 || status === 503) {
+    return true;
+  }
+  const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  return (
+    message.includes('resource_exhausted') ||
+    message.includes('rate limit') ||
+    message.includes('unavailable') ||
+    message.includes('overloaded') ||
+    message.includes('503') ||
+    message.includes('429')
+  );
+}
+
+async function sleepWithAbort(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) {
+    throw new Error('AI_TIMEOUT');
+  }
+  await new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      globalThis.clearTimeout(timer);
+      reject(new Error('AI_TIMEOUT'));
+    };
+    const timer = globalThis.setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+export async function withTransientRetry<T>(
+  operation: () => Promise<T>,
+  signal: AbortSignal,
+  retryDelayMs = AI_RETRY_DELAY_MS,
+): Promise<T> {
+  try {
+    return await operation();
+  } catch (error) {
+    if (!isTransientAiError(error) || signal.aborted) {
+      throw error;
+    }
+    await sleepWithAbort(retryDelayMs, signal);
+    return await operation();
+  }
+}
+
 export function createGeminiAiProvider(config: AppConfig): AiProvider {
   return {
     async generateQuestions({
@@ -85,16 +140,20 @@ export function createGeminiAiProvider(config: AppConfig): AiProvider {
       }
 
       const ai = new GoogleGenAI({ apiKey: config.geminiApiKey });
-      const response = await ai.models.generateContent({
-        model: config.geminiModel,
-        contents: userPrompt,
-        config: {
-          systemInstruction,
-          responseMimeType: 'application/json',
-          responseJsonSchema: QUESTION_RESPONSE_JSON_SCHEMA,
-          abortSignal: signal,
-        },
-      });
+      const response = await withTransientRetry(
+        () =>
+          ai.models.generateContent({
+            model: config.geminiModel,
+            contents: userPrompt,
+            config: {
+              systemInstruction,
+              responseMimeType: 'application/json',
+              responseJsonSchema: QUESTION_RESPONSE_JSON_SCHEMA,
+              abortSignal: signal,
+            },
+          }),
+        signal,
+      );
 
       const rawText = response.text ?? '';
       const tokensUsed = response.usageMetadata?.totalTokenCount ?? 0;
@@ -157,6 +216,10 @@ function classifyUpstreamAiError(error: unknown, modelName: string): string {
 
   if (status === 429 || lower.includes('resource_exhausted') || lower.includes('quota')) {
     return 'Gemini API quota or rate limit exceeded (429). Please wait a moment and try again.';
+  }
+
+  if (status === 503 || lower.includes('unavailable') || lower.includes('overloaded')) {
+    return 'Gemini AI service is temporarily busy (503). Please try again shortly.';
   }
 
   return 'AI quiz generation service is temporarily unavailable';
@@ -267,9 +330,9 @@ export async function generateAiDraftQuestions(params: {
 
   if (hasPdf && pdfFile) {
     const extracted = await extractPdfText(pdfFile.buffer);
-    sourceText = extracted.text;
+    sourceText = extracted.text.slice(0, MAX_AI_PROMPT_CHARS);
   } else {
-    sourceText = form.topic!.trim();
+    sourceText = form.topic!.trim().slice(0, MAX_AI_PROMPT_CHARS);
   }
 
   const job = await AiJobModel.create({
