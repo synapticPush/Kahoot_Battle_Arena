@@ -1,0 +1,273 @@
+{
+  "info": {
+    "_postman_id": "d4b2f10a-5e22-4a8e-9b4a-ps04quizarena",
+    "name": "PS04 Live Quiz Arena API",
+    "description": "REST API v1 collection covering health, auth, quizzes, media, AI generation, live game admission, reports, public library, and admin endpoints.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3001/api/v1" },
+    { "key": "quizId", "value": "" },
+    { "key": "gameId", "value": "" },
+    { "key": "pin", "value": "123456" },
+    { "key": "jobId", "value": "" },
+    { "key": "targetUserId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Liveness",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health/live"
+          }
+        },
+        {
+          "name": "Readiness",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health/ready"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register Host",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Instructor One\",\n  \"email\": \"instructor@example.com\",\n  \"password\": \"Password123!\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "Login (Demo Host)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"host1@ps04.demo\",\n  \"password\": \"HostPass123!\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Current User",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/auth/me"
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Quizzes",
+      "item": [
+        {
+          "name": "List My Quizzes",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/quizzes?page=1&limit=20&sort=updatedAt:desc"
+          }
+        },
+        {
+          "name": "Create Quiz",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"HTTP & REST Quiz\",\n  \"description\": \"Core protocol fundamentals\",\n  \"subject\": \"Web Engineering\",\n  \"visibility\": \"PRIVATE\",\n  \"questions\": [\n    {\n      \"id\": \"q1\",\n      \"type\": \"MCQ\",\n      \"text\": \"Which status means Created?\",\n      \"options\": [\n        { \"id\": \"o1\", \"text\": \"201\", \"isCorrect\": true },\n        { \"id\": \"o2\", \"text\": \"204\", \"isCorrect\": false }\n      ],\n      \"timeLimitSec\": 20,\n      \"multiplier\": 1,\n      \"order\": 0\n    }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/quizzes"
+          }
+        },
+        {
+          "name": "Get Quiz Detail",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/quizzes/{{quizId}}"
+          }
+        },
+        {
+          "name": "Update Quiz (Optimistic Revision)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": 1,\n  \"title\": \"HTTP & REST Quiz (Updated)\"\n}"
+            },
+            "url": "{{baseUrl}}/quizzes/{{quizId}}"
+          }
+        },
+        {
+          "name": "Duplicate Quiz",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{baseUrl}}/quizzes/{{quizId}}/duplicate"
+          }
+        },
+        {
+          "name": "Archive Quiz",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/quizzes/{{quizId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Media & AI",
+      "item": [
+        {
+          "name": "Upload Image",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [{ "key": "image", "type": "file", "src": "" }]
+            },
+            "url": "{{baseUrl}}/media/images"
+          }
+        },
+        {
+          "name": "Generate AI Draft (Topic)",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "topic", "value": "MongoDB Indexing", "type": "text" },
+                { "key": "count", "value": "3", "type": "text" },
+                { "key": "types", "value": "[\"MCQ\",\"TRUE_FALSE\"]", "type": "text" },
+                { "key": "difficulty", "value": "MEDIUM", "type": "text" }
+              ]
+            },
+            "url": "{{baseUrl}}/ai/generate"
+          }
+        },
+        {
+          "name": "Get AI Job",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/ai/jobs/{{jobId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Games & Reports",
+      "item": [
+        {
+          "name": "Launch Game",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"quizId\": \"{{quizId}}\"\n}" },
+            "url": "{{baseUrl}}/games"
+          }
+        },
+        {
+          "name": "Join Game by PIN",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"nickname\": \"Alex\"\n}" },
+            "url": "{{baseUrl}}/games/{{pin}}/join"
+          }
+        },
+        {
+          "name": "Get Game Report",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/games/{{gameId}}/report"
+          }
+        },
+        {
+          "name": "Download Game Report CSV",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/games/{{gameId}}/report.csv"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Public Library & Admin",
+      "item": [
+        {
+          "name": "Search Public Library",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/library?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Preview Public Quiz",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/library/{{quizId}}"
+          }
+        },
+        {
+          "name": "Admin List Users",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/users?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Admin Update User Active Status",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"isActive\": true\n}" },
+            "url": "{{baseUrl}}/admin/users/{{targetUserId}}"
+          }
+        },
+        {
+          "name": "Admin Moderation Queue",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/quizzes?status=PENDING"
+          }
+        },
+        {
+          "name": "Admin Moderate Public Quiz",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"moderationStatus\": \"APPROVED\"\n}" },
+            "url": "{{baseUrl}}/admin/quizzes/{{quizId}}"
+          }
+        },
+        {
+          "name": "Admin Live Metrics",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/metrics"
+          }
+        }
+      ]
+    }
+  ]
+}
