@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type {
   AnswerCountEvent,
@@ -21,10 +21,13 @@ import { Leaderboard } from '../components/Leaderboard';
 import { Lobby } from '../components/Lobby';
 import { Podium } from '../components/Podium';
 import { ErrorBanner, LoadingState } from '../components/RequestState';
-import { RevealChart } from '../components/RevealChart';
 import { TimerRing } from '../components/TimerRing';
 import { hostGameReducer, initialHostGameState } from '../lib/game-state';
 import { createArenaSocket, emitWithAck } from '../lib/socket';
+
+const LazyRevealChart = lazy(() =>
+  import('../components/RevealChart').then((m) => ({ default: m.RevealChart })),
+);
 
 function playTone(frequency: number, enabled: boolean): void {
   if (!enabled) return;
@@ -386,7 +389,9 @@ export function HostGamePage() {
               <h1 className="projector-question-text">{state.currentQuestion.text}</h1>
             </div>
           )}
-          <RevealChart reveal={state.reveal} />
+          <Suspense fallback={<LoadingState message="Loading response chart..." />}>
+            <LazyRevealChart reveal={state.reveal} />
+          </Suspense>
         </main>
       )}
 
