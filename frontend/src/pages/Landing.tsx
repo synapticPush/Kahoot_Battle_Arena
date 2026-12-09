@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Suspense, lazy, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { GAME_PIN_REGEX } from '@ps04/contracts';
+import { HelpGuideModal } from '../components/HelpGuideModal';
 import { fetchHealthLive, fetchHealthReady } from '../lib/api';
 import { useAuth, useLogoutMutation } from '../lib/auth';
 
@@ -15,6 +16,7 @@ export function LandingPage() {
   const logout = useLogoutMutation();
   const [pin, setPin] = useState('');
   const [pinError, setPinError] = useState('');
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const liveQuery = useQuery({
     queryKey: ['health', 'live'],
@@ -50,6 +52,13 @@ export function LandingPage() {
             QuizPulse
           </Link>
           <nav className="topbar-actions" aria-label="Host navigation">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setGuideOpen(true)}
+            >
+              Arena Guide
+            </button>
             {user ? (
               <>
                 <Link to="/host/quizzes" className="btn btn-primary btn-sm">
@@ -189,6 +198,7 @@ export function LandingPage() {
           </section>
         </main>
       </div>
+      <HelpGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
     </>
   );
 }
