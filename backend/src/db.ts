@@ -19,6 +19,7 @@ export function getDbStatus(): { state: MongoConnectionState; ready: boolean } {
 export async function connectDb(uri: string): Promise<void> {
   await mongoose.connect(uri, {
     serverSelectionTimeoutMS: 5000,
+    maxPoolSize: 10,
   });
 }
 

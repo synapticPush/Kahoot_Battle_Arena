@@ -106,6 +106,7 @@ const quizSchema = new mongoose.Schema(
 );
 
 quizSchema.index({ ownerId: 1, updatedAt: -1 });
+quizSchema.index({ visibility: 1, moderationStatus: 1 });
 quizSchema.index({ visibility: 1, moderationStatus: 1, subject: 1 });
 
 export type QuizDocument = InferSchemaType<typeof quizSchema> & {

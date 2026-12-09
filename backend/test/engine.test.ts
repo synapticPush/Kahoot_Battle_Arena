@@ -475,4 +475,44 @@ describe('Phase 2 GameEngine state machine', () => {
     engine.dispose();
     expect(clock.pendingTimers).toBe(0);
   });
+
+  it('batches answer:count broadcasts at 250ms and flushes immediately when round closes', async () => {
+    const { clock, engine, events } = createHarness();
+    // Add 3rd connected player so p1 + p2 answering doesn't trigger early reveal
+    await engine.registerAdmittedPlayer({
+      playerId: 'p3',
+      nickname: 'Carol',
+      nicknameKey: 'carol',
+      joinedAt: '2026-01-01T00:00:02.000Z',
+    });
+    await engine.onPlayerConnected('p3');
+    await engine.onHostConnected();
+    await engine.handleHostStart(engine.getHostSnapshot().stateVersion);
+
+    const initialCountEvents = events.filter((e) => e.event === 'answer:count').length;
+    expect(initialCountEvents).toBe(1);
+
+    await engine.submitAnswer('p1', { questionIndex: 0, optionIds: ['a'] });
+    await engine.submitAnswer('p2', { questionIndex: 0, optionIds: ['b'] });
+    // Still batched until 250ms passes
+    expect(events.filter((e) => e.event === 'answer:count')).toHaveLength(1);
+
+    clock.advanceBy(250);
+    expect(events.filter((e) => e.event === 'answer:count')).toHaveLength(2);
+    expect(
+      (events.filter((e) => e.event === 'answer:count').at(-1)?.payload as { answered: number })
+        .answered,
+    ).toBe(2);
+
+    // Flush immediately on close even without waiting 250ms
+    await engine.submitAnswer('p3', { questionIndex: 0, optionIds: ['a'] });
+    await new Promise((r) => setTimeout(r, 0));
+    const finalCount = events.filter((e) => e.event === 'answer:count').at(-1)?.payload as {
+      answered: number;
+    };
+    expect(finalCount.answered).toBe(3);
+
+    engine.dispose();
+    expect(clock.pendingTimers).toBe(0);
+  });
 });

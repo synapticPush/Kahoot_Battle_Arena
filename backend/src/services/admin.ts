@@ -27,9 +27,55 @@ const LIBRARY_SORT_MAP: Record<LibraryQuery['sort'], Record<string, SortOrder>> 
   'title:asc': { title: 1, updatedAt: -1 },
 };
 
+export const LIBRARY_CACHE_TTL_MS = 60_000;
+const MAX_LIBRARY_CACHE_ENTRIES = 200;
+
+interface CacheEntry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+const libraryListCache = new Map<string, CacheEntry<PaginatedData<QuizSummary>>>();
+const libraryPreviewCache = new Map<string, CacheEntry<LibraryQuizPreview>>();
+
+export function invalidatePublicLibraryCache(): void {
+  libraryListCache.clear();
+  libraryPreviewCache.clear();
+}
+
+function getCached<T>(cache: Map<string, CacheEntry<T>>, key: string): T | null {
+  const hit = cache.get(key);
+  if (!hit) return null;
+  if (Date.now() >= hit.expiresAt) {
+    cache.delete(key);
+    return null;
+  }
+  return hit.value;
+}
+
+function setCached<T>(cache: Map<string, CacheEntry<T>>, key: string, value: T): void {
+  if (cache.size >= MAX_LIBRARY_CACHE_ENTRIES) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) cache.delete(oldestKey);
+  }
+  cache.set(key, { value, expiresAt: Date.now() + LIBRARY_CACHE_TTL_MS });
+}
+
 export async function listPublicLibraryQuizzes(
   query: LibraryQuery,
 ): Promise<PaginatedData<QuizSummary>> {
+  const cacheKey = JSON.stringify({
+    page: query.page,
+    limit: query.limit,
+    sort: query.sort,
+    search: query.search?.trim().toLowerCase() ?? '',
+    subject: query.subject?.trim().toLowerCase() ?? '',
+  });
+  const cached = getCached(libraryListCache, cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   const filter: Record<string, unknown> = {
     visibility: 'PUBLIC',
     moderationStatus: 'APPROVED',
@@ -53,7 +99,7 @@ export async function listPublicLibraryQuizzes(
     QuizModel.countDocuments(filter),
   ]);
 
-  return {
+  const result: PaginatedData<QuizSummary> = {
     items: docs.map((doc) => ({
       id: String(doc._id),
       title: doc.title,
@@ -74,11 +120,19 @@ export async function listPublicLibraryQuizzes(
     total,
     totalPages: Math.ceil(total / query.limit),
   };
+
+  setCached(libraryListCache, cacheKey, result);
+  return result;
 }
 
 export async function getPublicLibraryPreview(quizId: string): Promise<LibraryQuizPreview> {
   if (!mongoose.isValidObjectId(quizId)) {
     throw new AppError(404, ErrorCode.NOT_FOUND, 'Public quiz not found');
+  }
+
+  const cached = getCached(libraryPreviewCache, quizId);
+  if (cached) {
+    return cached;
   }
 
   const doc = await QuizModel.findOne({
@@ -95,7 +149,7 @@ export async function getPublicLibraryPreview(quizId: string): Promise<LibraryQu
   const owner = await UserModel.findById(doc.ownerId).select('name').lean();
 
   // Sanitized preview: explicitly exclude isCorrect and acceptedAnswers
-  return {
+  const preview: LibraryQuizPreview = {
     id: String(doc._id),
     title: doc.title,
     description: doc.description ?? '',
@@ -124,6 +178,9 @@ export async function getPublicLibraryPreview(quizId: string): Promise<LibraryQu
       order: index,
     })),
   };
+
+  setCached(libraryPreviewCache, quizId, preview);
+  return preview;
 }
 
 export async function listAdminUsers(
@@ -296,6 +353,7 @@ export async function moderatePublicQuiz(
     throw new AppError(404, ErrorCode.NOT_FOUND, 'Public quiz not found');
   }
 
+  invalidatePublicLibraryCache();
   const owner = await UserModel.findById(updated.ownerId).select('name').lean();
 
   return {

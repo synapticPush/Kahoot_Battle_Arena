@@ -8,6 +8,7 @@ import { loadConfig } from '../src/config.js';
 import { AuthSessionModel } from '../src/models/auth-session.js';
 import { QuizModel } from '../src/models/quiz.js';
 import { UserModel } from '../src/models/user.js';
+import { invalidatePublicLibraryCache } from '../src/services/admin.js';
 
 describe('Phase 4 public library, moderation, admin users, and metrics', () => {
   let mongoServer: MongoMemoryServer;
@@ -39,6 +40,7 @@ describe('Phase 4 public library, moderation, admin users, and metrics', () => {
   });
 
   beforeEach(async () => {
+    invalidatePublicLibraryCache();
     await Promise.all([
       UserModel.deleteMany({}),
       AuthSessionModel.deleteMany({}),

@@ -13,6 +13,7 @@ import {
 } from '@ps04/contracts';
 import { AppError } from '../middleware/error.js';
 import { QuizModel, type QuizDocument } from '../models/quiz.js';
+import { invalidatePublicLibraryCache } from './admin.js';
 
 function toQuizSummary(doc: QuizDocument): QuizSummary {
   return {
@@ -91,7 +92,7 @@ export async function listOwnedQuizzes(
   const sort = SORT_MAP[query.sort] ?? SORT_MAP['updatedAt:desc'];
 
   const [docs, total] = await Promise.all([
-    QuizModel.find(filter).sort(sort).skip(skip).limit(query.limit),
+    QuizModel.find(filter).sort(sort).skip(skip).limit(query.limit).lean(),
     QuizModel.countDocuments(filter),
   ]);
 
@@ -117,6 +118,7 @@ export async function createQuiz(ownerId: string, input: CreateQuizRequest): Pro
     revision: 1,
   });
 
+  invalidatePublicLibraryCache();
   return toQuizDetail(doc);
 }
 
@@ -125,7 +127,7 @@ export async function findOwnedQuizDoc(ownerId: string, quizId: string): Promise
     throw new AppError(404, ErrorCode.NOT_FOUND, 'Quiz not found');
   }
 
-  const doc = await QuizModel.findOne({ _id: quizId, archivedAt: null });
+  const doc = await QuizModel.findOne({ _id: quizId, archivedAt: null }).lean();
   if (!doc) {
     throw new AppError(404, ErrorCode.NOT_FOUND, 'Quiz not found');
   }
@@ -176,7 +178,7 @@ export async function updateOwnedQuiz(
       $inc: { revision: 1 },
     },
     { returnDocument: 'after' },
-  );
+  ).lean();
 
   if (!updated) {
     throw new AppError(
@@ -187,6 +189,7 @@ export async function updateOwnedQuiz(
     );
   }
 
+  invalidatePublicLibraryCache();
   return toQuizDetail(updated);
 }
 
@@ -196,6 +199,7 @@ export async function archiveOwnedQuiz(
 ): Promise<{ id: string; archived: true }> {
   const existing = await findOwnedQuizDoc(ownerId, quizId);
   await QuizModel.updateOne({ _id: existing._id }, { $set: { archivedAt: new Date() } });
+  invalidatePublicLibraryCache();
   return { id: String(existing._id), archived: true };
 }
 
@@ -208,7 +212,7 @@ export async function duplicateQuiz(
     throw new AppError(404, ErrorCode.NOT_FOUND, 'Quiz not found');
   }
 
-  const source = await QuizModel.findOne({ _id: quizId, archivedAt: null });
+  const source = await QuizModel.findOne({ _id: quizId, archivedAt: null }).lean();
   if (!source) {
     throw new AppError(404, ErrorCode.NOT_FOUND, 'Quiz not found');
   }
