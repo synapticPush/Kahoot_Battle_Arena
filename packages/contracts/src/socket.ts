@@ -40,6 +40,7 @@ export type HostLockPayload = z.infer<typeof HostLockPayloadSchema>;
 export const HostUpdateSettingsPayloadSchema = HostExpectedVersionSchema.extend({
   autoAdvance: z.boolean().optional(),
   showCorrectOption: z.boolean().optional(),
+  showLeaderboardAfterEachQuestion: z.boolean().optional(),
 });
 export type HostUpdateSettingsPayload = z.infer<typeof HostUpdateSettingsPayloadSchema>;
 
@@ -49,6 +50,7 @@ export const GameSettingsUpdatedPayloadSchema = z.object({
   stateVersion: z.number().int().min(0),
   autoAdvance: z.boolean(),
   showCorrectOption: z.boolean(),
+  showLeaderboardAfterEachQuestion: z.boolean().default(true),
 });
 export type GameSettingsUpdatedPayload = z.infer<typeof GameSettingsUpdatedPayloadSchema>;
 
@@ -169,6 +171,9 @@ export const LeaderboardEntrySchema = z.object({
   rank: z.number().int().min(1),
   rankDelta: z.number().int(),
   streak: z.number().int().min(0),
+  correctCount: z.number().int().min(0).optional(),
+  accuracy: z.number().min(0).max(100).optional(),
+  averageResponseMs: z.number().min(0).optional(),
 });
 export type LeaderboardEntry = z.infer<typeof LeaderboardEntrySchema>;
 
@@ -182,6 +187,33 @@ export const LeaderboardPayloadSchema = z.object({
 });
 export type LeaderboardPayload = z.infer<typeof LeaderboardPayloadSchema>;
 
+export const QuizReviewOptionSchema = z.object({
+  id: z.string(),
+  text: z.string(),
+  isCorrect: z.boolean(),
+});
+export type QuizReviewOption = z.infer<typeof QuizReviewOptionSchema>;
+
+export const QuizReviewQuestionSchema = z.object({
+  questionIndex: z.number().int().min(0),
+  type: QuestionTypeSchema,
+  text: z.string(),
+  timeLimitSec: z.number().int().min(1),
+  options: z.array(QuizReviewOptionSchema),
+  acceptedAnswers: z.array(z.string()),
+});
+export type QuizReviewQuestion = z.infer<typeof QuizReviewQuestionSchema>;
+
+export const PlayerQuestionOutcomeSchema = z.object({
+  questionIndex: z.number().int().min(0),
+  submittedOptionIds: z.array(z.string()),
+  submittedText: z.string().nullable(),
+  correct: z.boolean().nullable(),
+  points: z.number().int().min(0),
+  responseMs: z.number().min(0),
+});
+export type PlayerQuestionOutcome = z.infer<typeof PlayerQuestionOutcomeSchema>;
+
 export const GamePodiumPayloadSchema = z.object({
   gameId: z.string(),
   serverNow: z.number(),
@@ -189,6 +221,8 @@ export const GamePodiumPayloadSchema = z.object({
   entries: z.array(LeaderboardEntrySchema),
   totalPlayers: z.number().int().min(0),
   reportAvailable: z.boolean(),
+  quizTitle: z.string().optional(),
+  quizReview: z.array(QuizReviewQuestionSchema).optional(),
 });
 export type GamePodiumPayload = z.infer<typeof GamePodiumPayloadSchema>;
 
@@ -215,6 +249,10 @@ export const PlayerPodiumPayloadSchema = z.object({
   rank: z.number().int().min(1),
   score: z.number().int().min(0),
   totalPlayers: z.number().int().min(0),
+  correctCount: z.number().int().min(0).optional(),
+  accuracy: z.number().min(0).max(100).optional(),
+  averageResponseMs: z.number().min(0).optional(),
+  questionOutcomes: z.array(PlayerQuestionOutcomeSchema).optional(),
 });
 export type PlayerPodiumPayload = z.infer<typeof PlayerPodiumPayloadSchema>;
 
@@ -285,6 +323,7 @@ export const HostSnapshotSchema = z.object({
   locked: z.boolean(),
   autoAdvance: z.boolean().default(true),
   showCorrectOption: z.boolean().default(true),
+  showLeaderboardAfterEachQuestion: z.boolean().default(true),
   paused: z.boolean(),
   pauseReason: z.string().nullable(),
   pausedRemainingMs: z.number().nonnegative(),
@@ -322,6 +361,7 @@ export const PlayerSnapshotSchema = z.object({
   locked: z.boolean(),
   autoAdvance: z.boolean().default(true),
   showCorrectOption: z.boolean().default(true),
+  showLeaderboardAfterEachQuestion: z.boolean().default(true),
   paused: z.boolean(),
   pauseReason: z.string().nullable(),
   pausedRemainingMs: z.number().nonnegative(),

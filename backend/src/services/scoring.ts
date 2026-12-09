@@ -31,6 +31,9 @@ export interface RankablePlayer {
   totalResponseMs: number;
   joinOrder: number;
   streak: number;
+  correctCount?: number;
+  accuracy?: number;
+  averageResponseMs?: number;
 }
 
 export function estimateMedianRttMs(samplesMs: number[]): number {
@@ -183,6 +186,11 @@ export function rankPlayers(
       rank,
       rankDelta,
       streak: player.streak,
+      ...(player.correctCount !== undefined ? { correctCount: player.correctCount } : {}),
+      ...(player.accuracy !== undefined ? { accuracy: player.accuracy } : {}),
+      ...(player.averageResponseMs !== undefined
+        ? { averageResponseMs: player.averageResponseMs }
+        : {}),
     };
   });
 }

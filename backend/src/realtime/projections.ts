@@ -14,6 +14,7 @@ import type {
   Question,
   QuestionRevealPayload,
   QuestionShowPayload,
+  QuizReviewQuestion,
 } from '@ps04/contracts';
 
 export function buildQuestionShowPayload(params: {
@@ -93,6 +94,7 @@ export function buildHostSnapshot(params: {
   locked: boolean;
   autoAdvance: boolean;
   showCorrectOption: boolean;
+  showLeaderboardAfterEachQuestion: boolean;
   paused: boolean;
   pauseReason: string | null;
   pausedRemainingMs: number;
@@ -122,6 +124,7 @@ export function buildHostSnapshot(params: {
     locked: params.locked,
     autoAdvance: params.autoAdvance,
     showCorrectOption: params.showCorrectOption,
+    showLeaderboardAfterEachQuestion: params.showLeaderboardAfterEachQuestion,
     paused: params.paused,
     pauseReason: params.pauseReason,
     pausedRemainingMs: params.pausedRemainingMs,
@@ -159,6 +162,7 @@ export function buildPlayerSnapshot(params: {
   locked: boolean;
   autoAdvance: boolean;
   showCorrectOption: boolean;
+  showLeaderboardAfterEachQuestion: boolean;
   paused: boolean;
   pauseReason: string | null;
   pausedRemainingMs: number;
@@ -196,6 +200,7 @@ export function buildPlayerSnapshot(params: {
     locked: params.locked,
     autoAdvance: params.autoAdvance,
     showCorrectOption: params.showCorrectOption,
+    showLeaderboardAfterEachQuestion: params.showLeaderboardAfterEachQuestion,
     paused: params.paused,
     pauseReason: params.pauseReason,
     pausedRemainingMs: params.pausedRemainingMs,
@@ -245,14 +250,18 @@ export function buildPodiumPayload(params: {
   stateVersion: number;
   ranked: LeaderboardEntry[];
   reportAvailable: boolean;
+  quizTitle?: string;
+  quizReview?: QuizReviewQuestion[];
 }): GamePodiumPayload {
   return {
     gameId: params.gameId,
     serverNow: params.serverNow,
     stateVersion: params.stateVersion,
-    entries: params.ranked.slice(0, 3),
+    entries: params.ranked,
     totalPlayers: params.ranked.length,
     reportAvailable: params.reportAvailable,
+    ...(params.quizTitle !== undefined ? { quizTitle: params.quizTitle } : {}),
+    ...(params.quizReview !== undefined ? { quizReview: params.quizReview } : {}),
   };
 }
 

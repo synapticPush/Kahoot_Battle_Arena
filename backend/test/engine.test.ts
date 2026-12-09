@@ -515,4 +515,101 @@ describe('Phase 2 GameEngine state machine', () => {
     engine.dispose();
     expect(clock.pendingTimers).toBe(0);
   });
+
+  it('keeps answer:ack neutral and auto-reveals immediately once all connected players submit', async () => {
+    const { clock, engine, events } = createHarness();
+    await engine.onHostConnected();
+    await engine.handleHostStart(engine.getHostSnapshot().stateVersion);
+
+    // First player submits -> ack is neutral (no correctness or answer keys leaked)
+    const ack1 = await engine.submitAnswer('p1', { questionIndex: 0, optionIds: ['a'] });
+    expect(ack1).toEqual({ questionIndex: 0, accepted: true });
+    expect(engine.getHostSnapshot().phase).toBe('QUESTION');
+
+    // Second (final) connected player submits -> triggers immediate auto-reveal without waiting 20s timer
+    const ack2 = await engine.submitAnswer('p2', { questionIndex: 0, optionIds: ['b'] });
+    expect(ack2).toEqual({ questionIndex: 0, accepted: true });
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(engine.getHostSnapshot().phase).toBe('REVEAL');
+    expect(events.some((e) => e.event === 'question:reveal')).toBe(true);
+    expect(events.filter((e) => e.event === 'player:result')).toHaveLength(2);
+
+    engine.dispose();
+    expect(clock.pendingTimers).toBe(0);
+  });
+
+  it('skips intermediate LEADERBOARD when showLeaderboardAfterEachQuestion is false while preserving REVEAL', async () => {
+    const { clock, engine, events } = createHarness();
+    await engine.onHostConnected();
+
+    const toggleRes = await engine.handleHostUpdateSettings(engine.getHostSnapshot().stateVersion, {
+      showLeaderboardAfterEachQuestion: false,
+    });
+    expect(toggleRes.ok).toBe(true);
+    expect(engine.getHostSnapshot().showLeaderboardAfterEachQuestion).toBe(false);
+    expect(engine.getPlayerSnapshot('p1')?.showLeaderboardAfterEachQuestion).toBe(false);
+
+    await engine.handleHostStart(engine.getHostSnapshot().stateVersion);
+    await engine.submitAnswer('p1', { questionIndex: 0, optionIds: ['a'] });
+    await engine.submitAnswer('p2', { questionIndex: 0, optionIds: ['b'] });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(engine.getHostSnapshot().phase).toBe('REVEAL');
+
+    // Manual next from REVEAL advances straight to Q2 (skips LEADERBOARD)
+    const nextRes = await engine.handleHostNext(engine.getHostSnapshot().stateVersion);
+    expect(nextRes.ok).toBe(true);
+    expect(engine.getHostSnapshot().phase).toBe('QUESTION');
+    expect(engine.getHostSnapshot().currentIndex).toBe(1);
+    expect(events.some((e) => e.event === 'leaderboard')).toBe(false);
+
+    engine.dispose();
+    expect(clock.pendingTimers).toBe(0);
+  });
+
+  it('broadcasts full standings, accuracy metrics, quizReview, and player questionOutcomes on PODIUM', async () => {
+    const { clock, engine } = createHarness();
+    for (const id of ['p3', 'p4', 'p5']) {
+      await engine.registerAdmittedPlayer({
+        playerId: id,
+        nickname: `Player_${id}`,
+        nicknameKey: `player_${id}`,
+        joinedAt: '2026-01-01T00:00:02.000Z',
+      });
+      await engine.onPlayerConnected(id);
+    }
+    await engine.onHostConnected();
+    await engine.handleHostStart(engine.getHostSnapshot().stateVersion);
+
+    // Q1 submissions
+    await engine.submitAnswer('p1', { questionIndex: 0, optionIds: ['a'] });
+    await engine.submitAnswer('p2', { questionIndex: 0, optionIds: ['b'] });
+    await engine.handleHostSkip(engine.getHostSnapshot().stateVersion);
+    await engine.handleHostNext(engine.getHostSnapshot().stateVersion); // LEADERBOARD
+    await engine.handleHostNext(engine.getHostSnapshot().stateVersion); // Q2
+
+    // Q2 submissions
+    await engine.submitAnswer('p1', { questionIndex: 1, optionIds: ['t'] });
+    await engine.handleHostSkip(engine.getHostSnapshot().stateVersion);
+    await engine.handleHostNext(engine.getHostSnapshot().stateVersion); // PODIUM
+
+    const hostSnap = engine.getHostSnapshot();
+    expect(hostSnap.phase).toBe('PODIUM');
+    expect(hostSnap.podium?.entries).toHaveLength(5);
+    expect(hostSnap.podium?.totalPlayers).toBe(5);
+    expect(hostSnap.podium?.quizTitle).toBe('Test Quiz');
+    expect(hostSnap.podium?.quizReview).toHaveLength(2);
+    expect(hostSnap.podium?.entries[0]?.correctCount).toBe(2);
+    expect(hostSnap.podium?.entries[0]?.accuracy).toBe(100);
+
+    const p1Snap = engine.getPlayerSnapshot('p1');
+    expect(p1Snap?.podium?.entries).toHaveLength(5);
+    expect(p1Snap?.finalStanding?.rank).toBe(1);
+    expect(p1Snap?.finalStanding?.accuracy).toBe(100);
+    expect(p1Snap?.finalStanding?.questionOutcomes).toHaveLength(2);
+    expect(p1Snap?.finalStanding?.questionOutcomes?.[0]?.correct).toBe(true);
+
+    engine.dispose();
+    expect(clock.pendingTimers).toBe(0);
+  });
 });

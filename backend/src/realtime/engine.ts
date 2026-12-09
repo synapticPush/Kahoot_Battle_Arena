@@ -16,11 +16,13 @@ import {
   type LobbyPlayerSummary,
   type LobbyPlayersEvent,
   type PlayerPodiumPayload,
+  type PlayerQuestionOutcome,
   type PlayerResultPayload,
   type PlayerSnapshot,
   type Question,
   type QuestionRevealPayload,
   type QuestionShowPayload,
+  type QuizReviewQuestion,
   type SocketCommandAck,
 } from '@ps04/contracts';
 import type {
@@ -85,6 +87,7 @@ export interface GameEngineInit {
   locked: boolean;
   autoAdvance?: boolean;
   showCorrectOption?: boolean;
+  showLeaderboardAfterEachQuestion?: boolean;
   status: GameStatus;
   phase: GamePhase;
   currentIndex: number;
@@ -160,6 +163,7 @@ export class GameEngine {
   private locked: boolean;
   private autoAdvance: boolean;
   private showCorrectOption: boolean;
+  private showLeaderboardAfterEachQuestion: boolean;
   private currentIndex: number;
 
   private paused = false;
@@ -223,6 +227,7 @@ export class GameEngine {
     this.locked = init.locked;
     this.autoAdvance = init.autoAdvance ?? true;
     this.showCorrectOption = init.showCorrectOption ?? true;
+    this.showLeaderboardAfterEachQuestion = init.showLeaderboardAfterEachQuestion ?? true;
     this.status = init.status;
     this.phase = init.phase;
     this.currentIndex = init.currentIndex;
@@ -368,6 +373,7 @@ export class GameEngine {
       locked: this.locked,
       autoAdvance: this.autoAdvance,
       showCorrectOption: this.showCorrectOption,
+      showLeaderboardAfterEachQuestion: this.showLeaderboardAfterEachQuestion,
       paused: this.paused,
       pauseReason: this.pauseReason,
       pausedRemainingMs: this.pausedRemainingMs,
@@ -410,6 +416,7 @@ export class GameEngine {
       locked: this.locked,
       autoAdvance: this.autoAdvance,
       showCorrectOption: this.showCorrectOption,
+      showLeaderboardAfterEachQuestion: this.showLeaderboardAfterEachQuestion,
       paused: this.paused,
       pauseReason: this.pauseReason,
       pausedRemainingMs: this.pausedRemainingMs,
@@ -631,8 +638,10 @@ export class GameEngine {
         const isLast = this.currentIndex >= this.quiz.questions.length - 1;
         if (isLast) {
           await this.enterPodium();
-        } else {
+        } else if (this.showLeaderboardAfterEachQuestion) {
           await this.enterLeaderboard();
+        } else {
+          await this.startQuestion(this.currentIndex + 1, false);
         }
         return { ok: true, data: { stateVersion: this.stateVersion } };
       }
@@ -864,7 +873,11 @@ export class GameEngine {
 
   handleHostUpdateSettings(
     expectedVersion: number,
-    settings: { autoAdvance?: boolean; showCorrectOption?: boolean },
+    settings: {
+      autoAdvance?: boolean;
+      showCorrectOption?: boolean;
+      showLeaderboardAfterEachQuestion?: boolean;
+    },
   ): Promise<SocketCommandAck> {
     return this.enqueue(() => {
       const versionErr = this.validateHostVersion(expectedVersion);
@@ -882,6 +895,9 @@ export class GameEngine {
       }
       if (settings.showCorrectOption !== undefined) {
         this.showCorrectOption = settings.showCorrectOption;
+      }
+      if (settings.showLeaderboardAfterEachQuestion !== undefined) {
+        this.showLeaderboardAfterEachQuestion = settings.showLeaderboardAfterEachQuestion;
       }
 
       const nowEpoch = this.clock.nowMs();
@@ -933,6 +949,7 @@ export class GameEngine {
         stateVersion: this.stateVersion,
         autoAdvance: this.autoAdvance,
         showCorrectOption: this.showCorrectOption,
+        showLeaderboardAfterEachQuestion: this.showLeaderboardAfterEachQuestion,
       });
 
       return {
@@ -940,6 +957,7 @@ export class GameEngine {
         data: {
           autoAdvance: this.autoAdvance,
           showCorrectOption: this.showCorrectOption,
+          showLeaderboardAfterEachQuestion: this.showLeaderboardAfterEachQuestion,
           stateVersion: this.stateVersion,
         },
       };
@@ -1301,8 +1319,10 @@ export class GameEngine {
           const isLast = this.currentIndex >= this.quiz.questions.length - 1;
           if (isLast) {
             await this.enterPodium();
-          } else {
+          } else if (this.showLeaderboardAfterEachQuestion) {
             await this.enterLeaderboard();
+          } else {
+            await this.startQuestion(this.currentIndex + 1, false);
           }
         } catch {
           this.scheduleRevealAutoAdvance(REVEAL_AUTO_ADVANCE_MS);
@@ -1346,16 +1366,38 @@ export class GameEngine {
   }
 
   private computeRankedList(): LeaderboardEntry[] {
+    const playedQuestionsCount =
+      this.currentIndex >= 0
+        ? this.quiz.questions.slice(0, this.currentIndex + 1).filter((q) => q.type !== 'POLL')
+            .length
+        : 0;
     const activePlayers = Array.from(this.players.values())
       .filter((p) => !p.kicked)
-      .map((p) => ({
-        playerId: p.playerId,
-        nickname: p.nickname,
-        score: p.score,
-        totalResponseMs: p.totalResponseMs,
-        joinOrder: p.joinOrder,
-        streak: p.streak,
-      }));
+      .map((p) => {
+        let correctCount = 0;
+        let answeredCount = 0;
+        for (const ans of p.answers.values()) {
+          answeredCount += 1;
+          if (ans.correct === true) {
+            correctCount += 1;
+          }
+        }
+        const accuracy =
+          playedQuestionsCount > 0 ? Math.round((correctCount / playedQuestionsCount) * 100) : 0;
+        const averageResponseMs =
+          answeredCount > 0 ? Math.round(p.totalResponseMs / answeredCount) : 0;
+        return {
+          playerId: p.playerId,
+          nickname: p.nickname,
+          score: p.score,
+          totalResponseMs: p.totalResponseMs,
+          joinOrder: p.joinOrder,
+          streak: p.streak,
+          correctCount,
+          accuracy,
+          averageResponseMs,
+        };
+      });
     return rankPlayers(activePlayers, this.previousRanks);
   }
 
@@ -1643,18 +1685,54 @@ export class GameEngine {
     this.stateVersion += 1;
 
     const ranked = this.computeRankedList();
+    const quizReview: QuizReviewQuestion[] = this.quiz.questions.map((q, questionIndex) => ({
+      questionIndex,
+      type: q.type,
+      text: q.text,
+      timeLimitSec: q.timeLimitSec,
+      options: q.options.map((o) => ({
+        id: o.id,
+        text: o.text,
+        isCorrect: o.isCorrect,
+      })),
+      acceptedAnswers: [...q.acceptedAnswers],
+    }));
     const podiumPayload = buildPodiumPayload({
       gameId: this.gameId,
       serverNow: nowEpoch,
       stateVersion: this.stateVersion,
       ranked,
       reportAvailable: true,
+      quizTitle: this.quiz.title,
+      quizReview,
     });
     this.lastPodiumPayload = podiumPayload;
 
     this.sink.emitToRoom(this.gameId, 'game:podium', podiumPayload);
 
     for (const entry of ranked) {
+      const player = this.players.get(entry.playerId);
+      const questionOutcomes: PlayerQuestionOutcome[] = this.quiz.questions.map((q, qIdx) => {
+        const record = player?.answers.get(qIdx);
+        if (record) {
+          return {
+            questionIndex: qIdx,
+            submittedOptionIds: record.optionIds,
+            submittedText: record.text,
+            correct: record.correct,
+            points: record.points,
+            responseMs: record.responseMs,
+          };
+        }
+        return {
+          questionIndex: qIdx,
+          submittedOptionIds: [],
+          submittedText: null,
+          correct: q.type === 'POLL' ? null : false,
+          points: 0,
+          responseMs: 0,
+        };
+      });
       const standing: PlayerPodiumPayload = {
         gameId: this.gameId,
         serverNow: nowEpoch,
@@ -1662,6 +1740,12 @@ export class GameEngine {
         rank: entry.rank,
         score: entry.score,
         totalPlayers: ranked.length,
+        ...(entry.correctCount !== undefined ? { correctCount: entry.correctCount } : {}),
+        ...(entry.accuracy !== undefined ? { accuracy: entry.accuracy } : {}),
+        ...(entry.averageResponseMs !== undefined
+          ? { averageResponseMs: entry.averageResponseMs }
+          : {}),
+        questionOutcomes,
       };
       this.playerFinalStandings.set(entry.playerId, standing);
       this.sink.emitToPlayer(this.gameId, entry.playerId, 'player:podium', standing);

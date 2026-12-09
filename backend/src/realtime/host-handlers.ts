@@ -345,6 +345,7 @@ export function registerHostHandlers(
       engine.handleHostUpdateSettings(parsed.data.expectedVersion, {
         autoAdvance: parsed.data.autoAdvance,
         showCorrectOption: parsed.data.showCorrectOption,
+        showLeaderboardAfterEachQuestion: parsed.data.showLeaderboardAfterEachQuestion,
       }),
     );
   });
