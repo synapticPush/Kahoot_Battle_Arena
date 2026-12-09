@@ -1,12 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
-import { useState, type FormEvent } from 'react';
+import { Suspense, lazy, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { CreateGameData, QuizSort, QuizSummary } from '@ps04/contracts';
-import { HelpGuideModal } from '../components/HelpGuideModal';
-import { QuizCard } from '../components/QuizCard';
 import { EmptyState, ErrorBanner, LoadingState } from '../components/RequestState';
-import { TemplatePickerModal } from '../components/TemplatePickerModal';
 import {
   ApiClientError,
   apiArchiveQuiz,
@@ -17,6 +14,31 @@ import {
 } from '../lib/api';
 import { useAuth, useLogoutMutation } from '../lib/auth';
 
+const LazyHelpGuideModal = lazy(() =>
+  import('../components/HelpGuideModal').then((m) => ({ default: m.HelpGuideModal })),
+);
+const LazyTemplatePickerModal = lazy(() =>
+  import('../components/TemplatePickerModal').then((m) => ({ default: m.TemplatePickerModal })),
+);
+const LazyQuizResultModal = lazy(() =>
+  import('../components/QuizResultModal').then((m) => ({ default: m.QuizResultModal })),
+);
+
+const QUIZZES_PAGE_SIZE = 10;
+
+function formatQuizDateTime(iso: string | null): string {
+  if (!iso) return 'Never played';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export function MyQuizzesPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -24,17 +46,24 @@ export function MyQuizzesPage() {
   const logout = useLogoutMutation();
 
   const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<QuizSort>('updatedAt:desc');
+  const [sort, setSort] = useState<QuizSort>('createdAt:desc');
   const [page, setPage] = useState(1);
   const [newTitle, setNewTitle] = useState('');
   const [actionError, setActionError] = useState('');
   const [launchedGame, setLaunchedGame] = useState<CreateGameData | null>(null);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [resultQuiz, setResultQuiz] = useState<QuizSummary | null>(null);
 
   const quizzesQuery = useQuery({
     queryKey: ['quizzes', { page, sort, search }],
-    queryFn: () => apiListQuizzes({ page, limit: 12, sort, search: search || undefined }),
+    queryFn: () =>
+      apiListQuizzes({
+        page,
+        limit: QUIZZES_PAGE_SIZE,
+        sort,
+        search: search || undefined,
+      }),
   });
 
   const createQuizMutation = useMutation({
@@ -104,6 +133,12 @@ export function MyQuizzesPage() {
 
   const joinFullUrl = launchedGame ? `${window.location.origin}${launchedGame.joinUrl}` : '';
 
+  const totalCount = quizzesQuery.data?.total ?? 0;
+  const totalPages = Math.max(1, quizzesQuery.data?.totalPages ?? 1);
+  const currentPage = quizzesQuery.data?.page ?? page;
+  const startRow = totalCount === 0 ? 0 : (currentPage - 1) * QUIZZES_PAGE_SIZE + 1;
+  const endRow = Math.min(currentPage * QUIZZES_PAGE_SIZE, totalCount);
+
   return (
     <div className="page-shell">
       <header className="topbar">
@@ -143,7 +178,8 @@ export function MyQuizzesPage() {
           <div>
             <h1 className="page-title">My Quizzes</h1>
             <p className="page-subtitle">
-              Live Arcade Quiz Arena — create, edit, duplicate, or launch a live quiz room.
+              Live Arcade Quiz Arena — manage quizzes, host live rooms, and view completed game
+              results.
             </p>
           </div>
 
@@ -195,10 +231,11 @@ export function MyQuizzesPage() {
               setPage(1);
             }}
           >
+            <option value="createdAt:desc">Newest First (Created)</option>
+            <option value="createdAt:asc">Oldest First (Created)</option>
             <option value="updatedAt:desc">Recently Updated</option>
-            <option value="updatedAt:asc">Oldest Updated</option>
-            <option value="title:asc">Title (A–Z)</option>
             <option value="lastPlayedAt:desc">Recently Played</option>
+            <option value="title:asc">Title (A–Z)</option>
           </select>
         </div>
 
@@ -264,48 +301,187 @@ export function MyQuizzesPage() {
         )}
 
         {quizzesQuery.isSuccess && quizzesQuery.data.items.length > 0 && (
-          <>
-            <div className="quiz-grid">
-              {quizzesQuery.data.items.map((quiz) => (
-                <QuizCard
-                  key={quiz.id}
-                  quiz={quiz}
-                  isBusy={isBusy}
-                  onLaunch={(q) => launchMutation.mutate(q.id)}
-                  onDuplicate={(q) => duplicateMutation.mutate(q.id)}
-                  onArchive={handleArchive}
-                />
-              ))}
+          <section className="card quiz-table-card" aria-label="My Quizzes Table">
+            <div className="q-list-header">
+              <p className="muted-note">
+                Showing <strong>{startRow}</strong>–<strong>{endRow}</strong> of{' '}
+                <strong>{totalCount}</strong> quizzes
+              </p>
+              <div className="button-row">
+                <button
+                  type="button"
+                  className={`btn btn-xs ${sort === 'createdAt:desc' ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => {
+                    setSort('createdAt:desc');
+                    setPage(1);
+                  }}
+                >
+                  Newest First
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-xs ${sort === 'createdAt:asc' ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => {
+                    setSort('createdAt:asc');
+                    setPage(1);
+                  }}
+                >
+                  Oldest First
+                </button>
+              </div>
             </div>
 
-            {quizzesQuery.data.totalPages > 1 && (
-              <div className="pagination-bar">
+            <div className="table-scroll-wrap">
+              <table className="quiz-table">
+                <thead>
+                  <tr>
+                    <th>Quiz</th>
+                    <th>Questions</th>
+                    <th>Created</th>
+                    <th>Last Played</th>
+                    <th>Plays</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {quizzesQuery.data.items.map((quiz) => {
+                    const canLaunch = quiz.questionCount > 0;
+                    const hasResults =
+                      (quiz.completedSessionsCount ?? 0) > 0 ||
+                      Boolean(quiz.latestGameId) ||
+                      quiz.timesPlayed > 0;
+
+                    return (
+                      <tr key={quiz.id}>
+                        <td>
+                          <div className="quiz-table-title-cell">
+                            <strong className="quiz-table-title">{quiz.title}</strong>
+                            <div className="quiz-table-badges">
+                              <span className="badge">{quiz.subject || 'General'}</span>
+                              <span className="badge badge-muted">{quiz.visibility}</span>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <strong>{quiz.questionCount}</strong>
+                        </td>
+                        <td className="quiz-table-date">{formatQuizDateTime(quiz.createdAt)}</td>
+                        <td className="quiz-table-date">{formatQuizDateTime(quiz.lastPlayedAt)}</td>
+                        <td>
+                          <strong>{quiz.timesPlayed}x</strong>
+                        </td>
+                        <td>
+                          <div className="quiz-table-actions">
+                            <button
+                              type="button"
+                              className="btn btn-arcade-green btn-xs"
+                              disabled={!canLaunch || isBusy}
+                              title={
+                                canLaunch
+                                  ? 'Launch live lobby'
+                                  : 'Add at least 1 question before hosting'
+                              }
+                              onClick={() => launchMutation.mutate(quiz.id)}
+                            >
+                              Host Live
+                            </button>
+                            {hasResults && (
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-xs"
+                                onClick={() => setResultQuiz(quiz)}
+                              >
+                                View Result
+                              </button>
+                            )}
+                            <Link
+                              to={`/host/quizzes/${quiz.id}/edit`}
+                              className="btn btn-secondary btn-xs"
+                            >
+                              Edit
+                            </Link>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-xs"
+                              disabled={isBusy}
+                              onClick={() => duplicateMutation.mutate(quiz.id)}
+                            >
+                              Copy
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-xs"
+                              disabled={isBusy}
+                              onClick={() => handleArchive(quiz)}
+                            >
+                              Archive
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {totalPages > 1 && (
+              <div className="pagination-bar" role="navigation" aria-label="Quizzes pagination">
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  disabled={page <= 1}
+                  disabled={currentPage <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                 >
                   Previous
                 </button>
-                <span>
-                  Page {quizzesQuery.data.page} of {quizzesQuery.data.totalPages}
-                </span>
+                <div className="pagination-pages">
+                  {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((pageNum) => (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      className={`btn btn-sm ${
+                        pageNum === currentPage ? 'btn-primary' : 'btn-secondary'
+                      }`}
+                      aria-current={pageNum === currentPage ? 'page' : undefined}
+                      onClick={() => setPage(pageNum)}
+                    >
+                      {pageNum}
+                    </button>
+                  ))}
+                </div>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  disabled={page >= quizzesQuery.data.totalPages}
-                  onClick={() => setPage((p) => p + 1)}
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 >
                   Next
                 </button>
               </div>
             )}
-          </>
+          </section>
         )}
       </main>
-      <TemplatePickerModal open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
-      <HelpGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+      {templatesOpen && (
+        <Suspense fallback={null}>
+          <LazyTemplatePickerModal open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
+        </Suspense>
+      )}
+      {guideOpen && (
+        <Suspense fallback={null}>
+          <LazyHelpGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+        </Suspense>
+      )}
+      {resultQuiz && (
+        <Suspense fallback={null}>
+          <LazyQuizResultModal
+            key={resultQuiz.id}
+            quiz={resultQuiz}
+            onClose={() => setResultQuiz(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -19,6 +19,7 @@ export function AdminPage() {
 
   const [tab, setTab] = useState<'moderation' | 'users'>('moderation');
   const [statusFilter, setStatusFilter] = useState<ModerationStatus | ''>('PENDING');
+  const [quizPage, setQuizPage] = useState(1);
   const [userSearch, setUserSearch] = useState('');
   const [reasonDrafts, setReasonDrafts] = useState<Record<string, string>>({});
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
@@ -32,11 +33,12 @@ export function AdminPage() {
   });
 
   const quizzesQuery = useQuery({
-    queryKey: ['admin', 'quizzes', statusFilter],
+    queryKey: ['admin', 'quizzes', statusFilter, quizPage],
     queryFn: () =>
       apiListAdminQuizzes({
         status: statusFilter || undefined,
-        limit: 30,
+        page: quizPage,
+        limit: 10,
       }),
     enabled: tab === 'moderation',
   });
@@ -158,7 +160,10 @@ export function AdminPage() {
                 aria-label="Filter moderation status"
                 className="input report-search-input"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as ModerationStatus | '')}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value as ModerationStatus | '');
+                  setQuizPage(1);
+                }}
               >
                 <option value="PENDING">Pending Review</option>
                 <option value="APPROVED">Approved</option>
@@ -184,59 +189,128 @@ export function AdminPage() {
               />
             )}
             {quizzesQuery.isSuccess && quizzesQuery.data.items.length > 0 && (
-              <ul className="ai-draft-list">
-                {quizzesQuery.data.items.map((item) => (
-                  <li key={item.id} className="ai-draft-item">
-                    <div className="q-list-header">
-                      <div>
-                        <strong>{item.title}</strong>
-                        <p className="muted-note">
-                          By {item.ownerName} · {item.subject} · {item.questionCount} questions ·{' '}
-                          Status: <strong>{item.moderationStatus}</strong>
-                        </p>
-                        {item.moderationReason && (
-                          <p className="muted-note">Reason: {item.moderationReason}</p>
-                        )}
-                      </div>
-                      <div className="button-row">
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          disabled={moderateMutation.isPending}
-                          onClick={() =>
-                            moderateMutation.mutate({ id: item.id, moderationStatus: 'APPROVED' })
-                          }
-                        >
-                          Approve
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-danger btn-sm"
-                          disabled={moderateMutation.isPending}
-                          onClick={() =>
-                            moderateMutation.mutate({
-                              id: item.id,
-                              moderationStatus: 'REJECTED',
-                              reason: reasonDrafts[item.id] ?? 'Does not meet classroom guidelines',
-                            })
-                          }
-                        >
-                          Reject
-                        </button>
-                      </div>
-                    </div>
-                    <input
-                      type="text"
-                      className="input"
-                      placeholder="Optional moderation reason..."
-                      value={reasonDrafts[item.id] ?? ''}
-                      onChange={(e) =>
-                        setReasonDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))
-                      }
-                    />
-                  </li>
-                ))}
-              </ul>
+              <>
+                <div className="table-scroll-wrap">
+                  <table className="quiz-table">
+                    <thead>
+                      <tr>
+                        <th>Quiz Title</th>
+                        <th>Host &amp; Subject</th>
+                        <th>Updated</th>
+                        <th>Status</th>
+                        <th>Moderation Reason</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {quizzesQuery.data.items.map((item) => (
+                        <tr key={item.id}>
+                          <td>
+                            <strong>{item.title}</strong>
+                            <p className="muted-note" style={{ margin: 0 }}>
+                              {item.questionCount} questions · Played {item.timesPlayed}x
+                            </p>
+                          </td>
+                          <td>
+                            <div>{item.ownerName}</div>
+                            <span className="badge badge-muted">{item.subject}</span>
+                          </td>
+                          <td className="quiz-table-date">
+                            {new Date(item.updatedAt).toLocaleString()}
+                          </td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                item.moderationStatus === 'APPROVED'
+                                  ? 'badge-ok'
+                                  : item.moderationStatus === 'REJECTED'
+                                    ? 'badge-warn'
+                                    : 'badge-muted'
+                              }`}
+                            >
+                              {item.moderationStatus}
+                            </span>
+                          </td>
+                          <td>
+                            <input
+                              type="text"
+                              className="input"
+                              style={{ minWidth: '180px' }}
+                              placeholder="Optional reason..."
+                              value={reasonDrafts[item.id] ?? ''}
+                              onChange={(e) =>
+                                setReasonDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))
+                              }
+                            />
+                            {item.moderationReason && (
+                              <p className="muted-note" style={{ margin: '0.25rem 0 0' }}>
+                                Last: {item.moderationReason}
+                              </p>
+                            )}
+                          </td>
+                          <td>
+                            <div className="button-row">
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-xs"
+                                disabled={moderateMutation.isPending}
+                                onClick={() =>
+                                  moderateMutation.mutate({
+                                    id: item.id,
+                                    moderationStatus: 'APPROVED',
+                                  })
+                                }
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-danger btn-xs"
+                                disabled={moderateMutation.isPending}
+                                onClick={() =>
+                                  moderateMutation.mutate({
+                                    id: item.id,
+                                    moderationStatus: 'REJECTED',
+                                    reason:
+                                      reasonDrafts[item.id] ?? 'Does not meet classroom guidelines',
+                                  })
+                                }
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {quizzesQuery.data.totalPages > 1 && (
+                  <div className="pagination-bar">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={quizPage <= 1}
+                      onClick={() => setQuizPage((p) => Math.max(1, p - 1))}
+                    >
+                      Previous
+                    </button>
+                    <span>
+                      Page {quizzesQuery.data.page} of {quizzesQuery.data.totalPages} (
+                      {quizzesQuery.data.total} total)
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={quizPage >= quizzesQuery.data.totalPages}
+                      onClick={() => setQuizPage((p) => p + 1)}
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </section>
         )}

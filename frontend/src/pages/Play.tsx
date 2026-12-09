@@ -92,7 +92,7 @@ export function PlayPage() {
     socket.on('player:result', (payload: PlayerResultPayload) => {
       if (payload.correct === true && !prefersReducedMotion()) {
         try {
-          void confetti({ particleCount: 28, spread: 55, origin: { y: 0.72 } });
+          void confetti({ particleCount: 16, spread: 50, origin: { y: 0.72 } });
         } catch {
           // Ignore in headless environments
         }
@@ -516,18 +516,32 @@ export function PlayPage() {
 
       {(state.phase === 'PODIUM' || state.phase === 'ENDED') && (
         <main className="stack-main">
+          {state.podium ? (
+            <Podium
+              entries={state.podium.entries}
+              totalPlayers={state.podium.totalPlayers}
+              quizTitle={state.podium.quizTitle ?? state.quizTitle}
+              quizReview={state.podium.quizReview}
+              currentPlayerId={state.playerId}
+              currentPlayerStanding={state.finalStanding}
+            />
+          ) : (
+            <section className="card player-center-card">
+              <span className="badge badge-ok">Final Standing</span>
+              <h1 className="page-title">
+                {state.finalStanding
+                  ? `Rank #${state.finalStanding.rank} of ${state.finalStanding.totalPlayers}`
+                  : state.rank
+                    ? `Rank #${state.rank}`
+                    : 'Game Finished'}
+              </h1>
+              <p className="page-subtitle">
+                Final Score: <strong>{state.score.toLocaleString()} pts</strong>
+              </p>
+            </section>
+          )}
+
           <section className="card player-center-card">
-            <span className="badge badge-ok">Final Standing</span>
-            <h1 className="page-title">
-              {state.finalStanding
-                ? `Rank #${state.finalStanding.rank} of ${state.finalStanding.totalPlayers}`
-                : state.rank
-                  ? `Rank #${state.rank}`
-                  : 'Game Finished'}
-            </h1>
-            <p className="page-subtitle">
-              Final Score: <strong>{state.score.toLocaleString()} pts</strong>
-            </p>
             {state.partialReport && (
               <p className="muted-note">
                 This session ended early ({state.endReason ?? 'INTERRUPTED'}).
@@ -541,18 +555,6 @@ export function PlayPage() {
               Join Another Game
             </Link>
           </section>
-
-          {state.podium && (
-            <Podium
-              entries={state.podium.entries}
-              totalPlayers={state.podium.totalPlayers}
-              quizTitle={state.podium.quizTitle ?? state.quizTitle}
-              quizReview={state.podium.quizReview}
-              currentPlayerId={state.playerId}
-              currentPlayerName={state.nickname}
-              currentPlayerStanding={state.finalStanding}
-            />
-          )}
         </main>
       )}
     </div>

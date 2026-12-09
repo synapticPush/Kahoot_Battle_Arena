@@ -2400,3 +2400,227 @@ code {
   flex-wrap: wrap;
   gap: 0.35rem;
 }
+
+/* Projector QR Modal & Expanded View */
+.lobby-public-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.5rem;
+}
+
+.lobby-qr-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.qr-expand-btn {
+  width: 100%;
+}
+
+.qr-projector-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(15, 4, 34, 0.84);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+}
+
+.qr-projector-modal {
+  width: min(100%, 540px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.1rem;
+  padding: 1.5rem;
+  text-align: center;
+  background: #ffffff;
+  border: 3px solid #ddd6fe;
+}
+
+.qr-quiet-zone {
+  padding: 1.25rem;
+  border-radius: 20px;
+  background: #ffffff;
+  border: 3px solid #e4e4e7;
+  box-shadow: 0 12px 28px rgba(43, 9, 82, 0.14);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+}
+
+.qr-quiet-zone svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.qr-projector-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.qr-projector-pin-label {
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+}
+
+.qr-projector-pin {
+  font-size: clamp(2.4rem, 6vw, 3.6rem);
+  line-height: 1.05;
+}
+
+/* Collapsible Vertical Quiz Settings Drawer */
+.quiz-settings-drawer,
+.host-settings-vertical-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  border: 2px solid #c4b5fd;
+  background: #faf5ff;
+  border-radius: 16px;
+  padding: 1rem 1.15rem;
+}
+
+.quiz-settings-vertical {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  width: 100%;
+}
+
+.toggle-row-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+  padding: 0.72rem 1rem;
+}
+
+.settings-manage-players {
+  border-top: 2px solid #e9d5ff;
+  padding-top: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.settings-player-manage-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.settings-manage-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1.5px solid #e4e4e7;
+}
+
+.settings-manage-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 180px;
+}
+
+/* My Quizzes Date-Sorted Table & Result Modal */
+.quiz-table-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.quiz-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.93rem;
+}
+
+.quiz-table th,
+.quiz-table td {
+  padding: 0.78rem 0.8rem;
+  border-bottom: 1.5px solid #e4e4e7;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.quiz-table th {
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.quiz-table tbody tr:hover {
+  background: #faf5ff;
+}
+
+.quiz-table-title-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.quiz-table-title {
+  font-size: 1rem;
+  color: var(--ink);
+}
+
+.quiz-table-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.quiz-table-date {
+  font-size: 0.84rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.quiz-table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.result-report-modal {
+  width: min(100%, 920px);
+  max-height: 90vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.result-session-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}

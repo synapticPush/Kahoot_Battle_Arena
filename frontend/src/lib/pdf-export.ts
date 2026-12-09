@@ -1,4 +1,4 @@
-import { jsPDF } from 'jspdf';
+import type { jsPDF as JsPdfType } from 'jspdf';
 import type {
   LeaderboardEntry,
   PlayerQuestionOutcome,
@@ -45,6 +45,27 @@ export interface ResultBreakdownRow {
   responseMs: number;
 }
 
+export interface RankingListPdfRow {
+  rank: number;
+  nickname: string;
+  score: number;
+  correctCount: number | null;
+  accuracyPercent: number | null;
+  isCurrentUser: boolean;
+}
+
+export interface RankingListPdfData {
+  quizTitle: string;
+  dateLabel: string;
+  totalPlayers: number;
+  currentPlayerRankLabel?: string;
+  topThree: Array<{
+    rank: number;
+    nickname: string;
+    score: number;
+  }>;
+  rankings: RankingListPdfRow[];
+}
 export interface ResultScorecardPdfData {
   quizTitle: string;
   dateLabel: string;
@@ -230,7 +251,7 @@ export function buildResultScorecardPdfData(params: {
   };
 }
 
-function addFooters(doc: jsPDF, subtitle: string): void {
+function addFooters(doc: JsPdfType, subtitle: string): void {
   const pageCount = doc.getNumberOfPages();
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -246,7 +267,8 @@ function addFooters(doc: jsPDF, subtitle: string): void {
   }
 }
 
-export function downloadQuizWithAnswersPdf(data: QuizAnswersPdfData): void {
+export async function downloadQuizWithAnswersPdf(data: QuizAnswersPdfData): Promise<void> {
+  const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -376,7 +398,8 @@ export function downloadQuizWithAnswersPdf(data: QuizAnswersPdfData): void {
   doc.save(`${toSafeSlug(data.quizTitle)}-quiz-and-answers.pdf`);
 }
 
-export function downloadResultScorecardPdf(data: ResultScorecardPdfData): void {
+export async function downloadResultScorecardPdf(data: ResultScorecardPdfData): Promise<void> {
+  const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -527,4 +550,179 @@ export function downloadResultScorecardPdf(data: ResultScorecardPdfData): void {
 
   addFooters(doc, `QuizPulse Scorecard · ${data.playerName} · ${data.quizTitle}`);
   doc.save(`${toSafeSlug(data.quizTitle)}-${toSafeSlug(data.playerName)}-scorecard.pdf`);
+}
+
+export function buildRankingListPdfData(params: {
+  quizTitle: string;
+  generatedAt?: Date;
+  entries: LeaderboardEntry[];
+  currentPlayerId?: string;
+  currentPlayerRank?: number | null;
+  currentPlayerScore?: number;
+  currentPlayerAccuracy?: number;
+}): RankingListPdfData {
+  const sorted = [...params.entries].sort((a, b) => a.rank - b.rank);
+  const totalPlayers = sorted.length;
+
+  const currentEntry = params.currentPlayerId
+    ? sorted.find((e) => e.playerId === params.currentPlayerId)
+    : undefined;
+  const resolvedRank = params.currentPlayerRank ?? currentEntry?.rank ?? null;
+  const resolvedScore = params.currentPlayerScore ?? currentEntry?.score;
+  const resolvedAccuracy = params.currentPlayerAccuracy ?? currentEntry?.accuracy;
+
+  let currentPlayerRankLabel: string | undefined;
+  if (resolvedRank !== null) {
+    const scorePart = resolvedScore !== undefined ? ` • ${resolvedScore.toLocaleString()} pts` : '';
+    const accPart =
+      resolvedAccuracy !== undefined ? ` • ${Math.round(resolvedAccuracy)}% Accuracy` : '';
+    currentPlayerRankLabel = `Your Rank: #${resolvedRank} of ${totalPlayers}${scorePart}${accPart}`;
+  }
+
+  return {
+    quizTitle: params.quizTitle.trim() || 'QuizPulse Arena Quiz',
+    dateLabel: formatDateLabel(params.generatedAt ?? new Date()),
+    totalPlayers,
+    ...(currentPlayerRankLabel ? { currentPlayerRankLabel } : {}),
+    topThree: sorted.slice(0, 3).map((e) => ({
+      rank: e.rank,
+      nickname: e.nickname,
+      score: e.score,
+    })),
+    rankings: sorted.map((entry) => ({
+      rank: entry.rank,
+      nickname: entry.nickname,
+      score: entry.score,
+      correctCount: entry.correctCount ?? null,
+      accuracyPercent: entry.accuracy !== undefined ? Math.round(entry.accuracy) : null,
+      isCurrentUser: Boolean(params.currentPlayerId && entry.playerId === params.currentPlayerId),
+    })),
+  };
+}
+
+export async function downloadRankingListPdf(data: RankingListPdfData): Promise<void> {
+  const { jsPDF } = await import('jspdf');
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 14;
+  const contentWidth = pageWidth - margin * 2;
+
+  // Branded Header Banner
+  doc.setFillColor(43, 9, 82);
+  doc.rect(0, 0, pageWidth, 34, 'F');
+  doc.setFillColor(234, 179, 8);
+  doc.rect(0, 34, pageWidth, 2.2, 'F');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(254, 240, 138);
+  doc.text('QUIZPULSE · FULL RANKING LIST', margin, 11);
+
+  doc.setFontSize(17);
+  doc.setTextColor(255, 255, 255);
+  const titleLines = doc.splitTextToSize(data.quizTitle, contentWidth - 20) as string[];
+  doc.text(titleLines[0] ?? data.quizTitle, margin, 21);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(224, 231, 255);
+  doc.text(`${data.dateLabel}  •  ${data.totalPlayers} Participants`, margin, 29);
+
+  let y = 43;
+
+  if (data.currentPlayerRankLabel) {
+    doc.setFillColor(237, 233, 254);
+    doc.setDrawColor(124, 58, 237);
+    doc.roundedRect(margin, y, contentWidth, 13, 2.5, 2.5, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    doc.setTextColor(70, 23, 143);
+    doc.text(data.currentPlayerRankLabel, margin + 4, y + 8.3);
+    y += 18;
+  }
+
+  if (data.topThree.length > 0) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(70, 23, 143);
+    doc.text('TOP 3 PODIUM CHAMPIONS', margin, y);
+    y += 4;
+
+    const cardGap = 4;
+    const pWidth = (contentWidth - cardGap * 2) / 3;
+    data.topThree.forEach((entry, idx) => {
+      const x = margin + idx * (pWidth + cardGap);
+      const isFirst = entry.rank === 1;
+      doc.setFillColor(isFirst ? 254 : 248, isFirst ? 249 : 250, isFirst ? 195 : 252);
+      doc.setDrawColor(isFirst ? 234 : 203, isFirst ? 179 : 213, isFirst ? 8 : 225);
+      doc.roundedRect(x, y, pWidth, 16, 2, 2, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(70, 23, 143);
+      doc.text(`#${entry.rank} ${entry.nickname}`.slice(0, 22), x + 3, y + 6.5);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(`${entry.score.toLocaleString()} pts`, x + 3, y + 12.2);
+    });
+    y += 23;
+  }
+
+  const drawTableHeader = (startY: number) => {
+    doc.setFillColor(70, 23, 143);
+    doc.rect(margin, startY, contentWidth, 8.5, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(255, 255, 255);
+    doc.text('RANK', margin + 3, startY + 5.7);
+    doc.text('PLAYER NAME', margin + 22, startY + 5.7);
+    doc.text('SCORE', margin + 108, startY + 5.7);
+    doc.text('CORRECT', margin + 138, startY + 5.7);
+    doc.text('ACCURACY', margin + 165, startY + 5.7);
+    return startY + 8.5;
+  };
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(70, 23, 143);
+  doc.text('COMPLETE RANKED LEADERBOARD', margin, y);
+  y += 4;
+  y = drawTableHeader(y);
+
+  data.rankings.forEach((row, idx) => {
+    if (y + 8 > pageHeight - 18) {
+      doc.addPage();
+      y = 18;
+      y = drawTableHeader(y);
+    }
+
+    if (row.isCurrentUser) {
+      doc.setFillColor(237, 233, 254);
+    } else if (idx % 2 === 0) {
+      doc.setFillColor(248, 250, 252);
+    } else {
+      doc.setFillColor(255, 255, 255);
+    }
+    doc.setDrawColor(226, 232, 240);
+    doc.rect(margin, y, contentWidth, 8, 'FD');
+
+    doc.setFont('helvetica', row.isCurrentUser || row.rank <= 3 ? 'bold' : 'normal');
+    doc.setFontSize(8.8);
+    doc.setTextColor(24, 24, 27);
+    doc.text(`#${row.rank}`, margin + 3, y + 5.4);
+    doc.text(
+      `${row.nickname}${row.isCurrentUser ? ' (You)' : ''}`.slice(0, 38),
+      margin + 22,
+      y + 5.4,
+    );
+    doc.text(`${row.score.toLocaleString()} pts`, margin + 108, y + 5.4);
+    doc.text(row.correctCount !== null ? String(row.correctCount) : '—', margin + 138, y + 5.4);
+    doc.text(row.accuracyPercent !== null ? `${row.accuracyPercent}%` : '—', margin + 165, y + 5.4);
+
+    y += 8;
+  });
+
+  addFooters(doc, `QuizPulse Full Ranking List · ${data.quizTitle}`);
+  doc.save(`${toSafeSlug(data.quizTitle)}-ranking-list.pdf`);
 }

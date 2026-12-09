@@ -6,7 +6,11 @@ import {
   type QuizReviewQuestion,
 } from '@ps04/contracts';
 import { paginateStandings } from '../src/lib/game-state';
-import { buildQuizAnswersPdfData, buildResultScorecardPdfData } from '../src/lib/pdf-export';
+import {
+  buildQuizAnswersPdfData,
+  buildRankingListPdfData,
+  buildResultScorecardPdfData,
+} from '../src/lib/pdf-export';
 import {
   STARTER_TEMPLATES,
   STARTER_TEMPLATE_CATEGORIES,
@@ -16,7 +20,9 @@ import {
 import {
   AUTH_TOKEN_STORAGE_KEY,
   apiRequest,
+  clearApiCache,
   clearStoredAuthToken,
+  getApiCacheStats,
   getStoredAuthToken,
   setStoredAuthToken,
 } from '../src/lib/api';
@@ -373,5 +379,85 @@ describe('player-session localStorage persistence and recovery', () => {
     expect(scorecard.breakdown[0]?.yourAnswer).toBe('HTTP Long Polling');
     expect(scorecard.breakdown[1]?.status).toBe('Incorrect');
     expect(scorecard.breakdown[1]?.correctAnswer).toBe('Node.js, node');
+
+    const rankingPdf = buildRankingListPdfData({
+      quizTitle: 'Realtime Systems',
+      entries: [
+        {
+          playerId: 'x2',
+          nickname: 'Aarav',
+          score: 1850,
+          rank: 2,
+          rankDelta: 1,
+          streak: 1,
+          correctCount: 1,
+          accuracy: 50,
+        },
+        {
+          playerId: 'x1',
+          nickname: 'Champion',
+          score: 1990,
+          rank: 1,
+          rankDelta: 0,
+          streak: 2,
+          correctCount: 2,
+          accuracy: 100,
+        },
+      ],
+      currentPlayerId: 'x2',
+    });
+
+    expect(rankingPdf.totalPlayers).toBe(2);
+    expect(rankingPdf.currentPlayerRankLabel).toBe('Your Rank: #2 of 2 • 1,850 pts • 50% Accuracy');
+    expect(rankingPdf.rankings[0]?.nickname).toBe('Champion');
+    expect(rankingPdf.rankings[1]?.isCurrentUser).toBe(true);
+    expect(rankingPdf.topThree).toHaveLength(2);
+  });
+
+  it('deduplicates concurrent GET requests, serves fresh cache, and invalidates on mutations', async () => {
+    clearApiCache();
+    setStoredAuthToken('token-cache-test-1');
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, data: { items: ['quiz-1'] } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, data: { id: 'q-new' } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, data: { items: ['quiz-1', 'quiz-new'] } }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    // 1. Concurrent identical GETs coalesce into a single fetch call
+    const [first, second] = await Promise.all([
+      apiRequest<{ items: string[] }>('/quizzes?page=1'),
+      apiRequest<{ items: string[] }>('/quizzes?page=1'),
+    ]);
+    expect(first).toEqual({ items: ['quiz-1'] });
+    expect(second).toEqual({ items: ['quiz-1'] });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(getApiCacheStats().cacheSize).toBe(1);
+
+    // 2. Subsequent fresh read hits cache with zero extra network call
+    const third = await apiRequest<{ items: string[] }>('/quizzes?page=1');
+    expect(third).toEqual({ items: ['quiz-1'] });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // 3. POST mutation invalidates /quizzes cache so next read fetches updated items
+    await apiRequest('/quizzes', { method: 'POST', body: JSON.stringify({ title: 'New' }) });
+    const afterMutation = await apiRequest<{ items: string[] }>('/quizzes?page=1');
+    expect(afterMutation).toEqual({ items: ['quiz-1', 'quiz-new'] });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    clearApiCache();
   });
 });

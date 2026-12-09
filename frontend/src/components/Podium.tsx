@@ -5,9 +5,9 @@ import type { LeaderboardEntry, PlayerPodiumPayload, QuizReviewQuestion } from '
 import { STANDINGS_PAGE_SIZE, paginateStandings } from '../lib/game-state';
 import {
   buildQuizAnswersPdfData,
-  buildResultScorecardPdfData,
+  buildRankingListPdfData,
   downloadQuizWithAnswersPdf,
-  downloadResultScorecardPdf,
+  downloadRankingListPdf,
 } from '../lib/pdf-export';
 
 const LazyPodium3D = lazy(() => import('./3d/Podium3D').then((m) => ({ default: m.Podium3D })));
@@ -15,16 +15,16 @@ const LazyPodium3D = lazy(() => import('./3d/Podium3D').then((m) => ({ default: 
 function fireDoubleConfetti() {
   try {
     void confetti({
-      particleCount: 55,
+      particleCount: 9,
       angle: 60,
-      spread: 65,
+      spread: 55,
       origin: { x: 0.12, y: 0.65 },
       colors: ['#f59e0b', '#e21b3c', '#1368ce', '#26890c', '#fde047'],
     });
     void confetti({
-      particleCount: 55,
+      particleCount: 9,
       angle: 120,
-      spread: 65,
+      spread: 55,
       origin: { x: 0.88, y: 0.65 },
       colors: ['#f59e0b', '#e21b3c', '#1368ce', '#26890c', '#fde047'],
     });
@@ -96,7 +96,6 @@ interface PodiumProps {
   quizTitle?: string;
   quizReview?: QuizReviewQuestion[];
   currentPlayerId?: string;
-  currentPlayerName?: string;
   currentPlayerStanding?: PlayerPodiumPayload | null;
 }
 
@@ -106,7 +105,6 @@ export function Podium({
   quizTitle = 'QuizPulse Live Arena',
   quizReview = [],
   currentPlayerId,
-  currentPlayerName,
   currentPlayerStanding,
 }: PodiumProps) {
   const [page, setPage] = useState(1);
@@ -139,36 +137,23 @@ export function Podium({
       quizTitle,
       quizReview,
     });
-    downloadQuizWithAnswersPdf(data);
+    void downloadQuizWithAnswersPdf(data);
   }
 
-  function handleDownloadResultPdf() {
-    const isPlayer = Boolean(currentPlayerId);
-    const subjectEntry = isPlayer ? myEntry : first;
-    const data = buildResultScorecardPdfData({
+  function handleDownloadRankingListPdf() {
+    const data = buildRankingListPdfData({
       quizTitle,
-      playerName: isPlayer
-        ? (currentPlayerName ?? myEntry?.nickname ?? 'Participant')
-        : subjectEntry
-          ? `${subjectEntry.nickname} (Winner Summary)`
-          : 'Arena Summary',
-      rank: isPlayer ? myRank : (subjectEntry?.rank ?? null),
-      totalPlayers: Math.max(totalPlayers, entries.length),
-      score: isPlayer ? myScore : (subjectEntry?.score ?? 0),
-      accuracy: isPlayer ? myAccuracy : subjectEntry?.accuracy,
-      correctCount: isPlayer ? myCorrect : subjectEntry?.correctCount,
-      averageResponseMs: isPlayer
-        ? currentPlayerStanding?.averageResponseMs
-        : subjectEntry?.averageResponseMs,
-      podiumEntries: entries,
-      quizReview,
-      questionOutcomes: currentPlayerStanding?.questionOutcomes ?? [],
+      entries,
+      currentPlayerId,
+      currentPlayerRank: myRank,
+      currentPlayerScore: myScore,
+      currentPlayerAccuracy: myAccuracy,
     });
-    downloadResultScorecardPdf(data);
+    void downloadRankingListPdf(data);
   }
 
   const canExportQuizPdf = quizReview.length > 0;
-  const canExportResultPdf = entries.length > 0 || quizReview.length > 0;
+  const canExportRankingPdf = entries.length > 0;
 
   return (
     <div className="podium-dashboard-stack">
@@ -220,15 +205,15 @@ export function Podium({
             disabled={!canExportQuizPdf}
             onClick={handleDownloadQuizPdf}
           >
-            Download Quiz &amp; Answers (PDF)
+            Download Quiz &amp; Correct Answers (PDF)
           </button>
           <button
             type="button"
             className="btn btn-primary btn-md"
-            disabled={!canExportResultPdf}
-            onClick={handleDownloadResultPdf}
+            disabled={!canExportRankingPdf}
+            onClick={handleDownloadRankingListPdf}
           >
-            Download Result Scorecard (PDF)
+            Download Ranking List (PDF)
           </button>
         </div>
       </section>
@@ -238,7 +223,7 @@ export function Podium({
           <div className="standing-banner-main">
             <span className="badge badge-ok">Your Standing</span>
             <h3 className="standing-banner-title">
-              #{myRank} of {Math.max(totalPlayers, entries.length)} &bull;{' '}
+              Your Rank: #{myRank} of {Math.max(totalPlayers, entries.length)} &bull;{' '}
               {myScore.toLocaleString()} pts
               {myAccuracy !== undefined ? ` • ${myAccuracy}% Accuracy` : ''}
             </h3>

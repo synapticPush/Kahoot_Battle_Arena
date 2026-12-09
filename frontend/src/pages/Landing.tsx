@@ -2,10 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 import { Suspense, lazy, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { GAME_PIN_REGEX } from '@ps04/contracts';
-import { HelpGuideModal } from '../components/HelpGuideModal';
 import { fetchHealthLive, fetchHealthReady } from '../lib/api';
 import { useAuth, useLogoutMutation } from '../lib/auth';
 
+const LazyHelpGuideModal = lazy(() =>
+  import('../components/HelpGuideModal').then((m) => ({ default: m.HelpGuideModal })),
+);
 const LazyArenaBackdrop = lazy(() =>
   import('../components/3d/ArenaBackdrop').then((m) => ({ default: m.ArenaBackdrop })),
 );
@@ -198,7 +200,11 @@ export function LandingPage() {
           </section>
         </main>
       </div>
-      <HelpGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+      {guideOpen && (
+        <Suspense fallback={null}>
+          <LazyHelpGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+        </Suspense>
+      )}
     </>
   );
 }

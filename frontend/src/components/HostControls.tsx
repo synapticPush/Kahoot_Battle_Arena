@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { CheckpointStatusPayload, GamePhase } from '@ps04/contracts';
 
 interface HostControlsProps {
@@ -55,6 +56,7 @@ export function HostControls({
   onToggleSound,
   onToggleReducedMotion,
 }: HostControlsProps) {
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const checkpointBlocked =
     checkpointStatus?.status === 'ERROR' || checkpointStatus?.status === 'SAVING';
   const isLastQuestion = currentIndex >= totalQuestions - 1;
@@ -133,48 +135,73 @@ export function HostControls({
             End Game
           </button>
         )}
+
+        {phase !== 'LOBBY' && phase !== 'ENDED' && phase !== 'PODIUM' && (
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            aria-expanded={settingsOpen}
+            onClick={() => setSettingsOpen((prev) => !prev)}
+          >
+            {settingsOpen ? 'Hide Quiz Settings' : 'Show Quiz Settings'}
+          </button>
+        )}
       </div>
 
-      {phase !== 'ENDED' && phase !== 'PODIUM' && (
-        <div className="host-settings-group" aria-label="Host Game Controls">
-          <span className="host-settings-label">Host Game Controls:</span>
-          <button
-            type="button"
-            className={`toggle-switch-btn ${autoAdvance ? 'toggle-on' : 'toggle-off'}`}
-            aria-pressed={autoAdvance}
-            disabled={isBusy}
-            onClick={onToggleAutoAdvance}
-          >
-            Auto-Advance: <strong>{autoAdvance ? 'ON' : 'OFF'}</strong>
-          </button>
-          <button
-            type="button"
-            className={`toggle-switch-btn ${showCorrectOption ? 'toggle-on' : 'toggle-off'}`}
-            aria-pressed={showCorrectOption}
-            disabled={isBusy}
-            onClick={onToggleShowCorrectOption}
-          >
-            Show Correct Answer: <strong>{showCorrectOption ? 'ON' : 'OFF'}</strong>
-          </button>
-          <button
-            type="button"
-            className={`toggle-switch-btn ${showLeaderboardAfterEachQuestion ? 'toggle-on' : 'toggle-off'}`}
-            aria-pressed={showLeaderboardAfterEachQuestion}
-            disabled={isBusy}
-            onClick={onToggleShowLeaderboard}
-          >
-            Leaderboard After Question:{' '}
-            <strong>{showLeaderboardAfterEachQuestion ? 'ON' : 'OFF'}</strong>
-          </button>
-          <button
-            type="button"
-            className={`toggle-switch-btn ${locked ? 'toggle-on' : 'toggle-off'}`}
-            aria-pressed={locked}
-            disabled={isBusy}
-            onClick={onToggleLock}
-          >
-            Lobby Lock: <strong>{locked ? 'ON' : 'OFF'}</strong>
-          </button>
+      {settingsOpen && phase !== 'LOBBY' && phase !== 'ENDED' && phase !== 'PODIUM' && (
+        <div className="host-settings-vertical-drawer" aria-label="Quiz Settings">
+          <div className="q-list-header">
+            <span className="host-settings-label">Quiz Settings</span>
+            <button
+              type="button"
+              className="btn btn-secondary btn-xs"
+              onClick={() => setSettingsOpen(false)}
+            >
+              Hide
+            </button>
+          </div>
+          <div className="quiz-settings-vertical">
+            <button
+              type="button"
+              className={`toggle-switch-btn toggle-row-btn ${autoAdvance ? 'toggle-on' : 'toggle-off'}`}
+              aria-pressed={autoAdvance}
+              disabled={isBusy}
+              onClick={onToggleAutoAdvance}
+            >
+              <span>Auto-Advance Questions</span>
+              <strong>{autoAdvance ? 'ON' : 'OFF'}</strong>
+            </button>
+            <button
+              type="button"
+              className={`toggle-switch-btn toggle-row-btn ${showCorrectOption ? 'toggle-on' : 'toggle-off'}`}
+              aria-pressed={showCorrectOption}
+              disabled={isBusy}
+              onClick={onToggleShowCorrectOption}
+            >
+              <span>Show Correct Answer to Players</span>
+              <strong>{showCorrectOption ? 'ON' : 'OFF'}</strong>
+            </button>
+            <button
+              type="button"
+              className={`toggle-switch-btn toggle-row-btn ${showLeaderboardAfterEachQuestion ? 'toggle-on' : 'toggle-off'}`}
+              aria-pressed={showLeaderboardAfterEachQuestion}
+              disabled={isBusy}
+              onClick={onToggleShowLeaderboard}
+            >
+              <span>Show Leaderboard After Question</span>
+              <strong>{showLeaderboardAfterEachQuestion ? 'ON' : 'OFF'}</strong>
+            </button>
+            <button
+              type="button"
+              className={`toggle-switch-btn toggle-row-btn ${!locked ? 'toggle-on' : 'toggle-off'}`}
+              aria-pressed={!locked}
+              disabled={isBusy}
+              onClick={onToggleLock}
+            >
+              <span>Allow Late Join / Lobby Access</span>
+              <strong>{locked ? 'LOCKED' : 'OPEN'}</strong>
+            </button>
+          </div>
         </div>
       )}
 

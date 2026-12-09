@@ -27,6 +27,7 @@ import {
   type MediaUploadResponse,
   type PaginatedData,
   type QuizDetail,
+  type QuizResultSessionItem,
   type QuizSummary,
   type RegisterRequest,
   type UpdateQuizRequest,
@@ -78,13 +79,83 @@ export function clearStoredAuthToken(): void {
   }
 }
 
-export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+const API_CACHE_FRESH_MS = 15_000;
+const API_CACHE_STALE_MS = 120_000;
+const MAX_API_CACHE_ENTRIES = 200;
+
+interface CachedApiEntry {
+  data: unknown;
+  freshUntil: number;
+  staleUntil: number;
+}
+
+const apiResponseCache = new Map<string, CachedApiEntry>();
+const inflightGetRequests = new Map<string, Promise<unknown>>();
+let apiCacheEpoch = 0;
+
+function isCacheableGetPath(path: string): boolean {
+  return (
+    path.startsWith('/quizzes') ||
+    path.startsWith('/library') ||
+    /^\/games\/[^/]+\/report/.test(path)
+  );
+}
+
+export function clearApiCache(): void {
+  apiCacheEpoch += 1;
+  apiResponseCache.clear();
+  inflightGetRequests.clear();
+}
+
+export function invalidateApiCache(prefixes: string[]): void {
+  apiCacheEpoch += 1;
+  for (const key of apiResponseCache.keys()) {
+    const [, pathPart = ''] = key.split('|', 2);
+    if (prefixes.some((prefix) => pathPart.startsWith(prefix) || pathPart.includes(prefix))) {
+      apiResponseCache.delete(key);
+    }
+  }
+}
+
+export function getApiCacheStats(): {
+  cacheSize: number;
+  inflightSize: number;
+  epoch: number;
+} {
+  return {
+    cacheSize: apiResponseCache.size,
+    inflightSize: inflightGetRequests.size,
+    epoch: apiCacheEpoch,
+  };
+}
+
+function setApiCacheEntry(key: string, data: unknown): void {
+  if (apiResponseCache.has(key)) {
+    apiResponseCache.delete(key);
+  } else if (apiResponseCache.size >= MAX_API_CACHE_ENTRIES) {
+    const oldest = apiResponseCache.keys().next().value;
+    if (oldest !== undefined) {
+      apiResponseCache.delete(oldest);
+    }
+  }
+  const now = Date.now();
+  apiResponseCache.set(key, {
+    data,
+    freshUntil: now + API_CACHE_FRESH_MS,
+    staleUntil: now + API_CACHE_STALE_MS,
+  });
+}
+
+async function executeFetchRequest<T>(
+  path: string,
+  init: RequestInit | undefined,
+  storedToken: string | null,
+): Promise<T> {
   const isFormData = typeof FormData !== 'undefined' && init?.body instanceof FormData;
   const headers = new Headers(init?.headers);
   if (!isFormData && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  const storedToken = getStoredAuthToken();
   if (storedToken && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${storedToken}`);
   }
@@ -101,6 +172,7 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
   } catch {
     if (response.status === 401) {
       clearStoredAuthToken();
+      clearApiCache();
     }
     throw new ApiClientError(
       response.status,
@@ -112,6 +184,7 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
   if (!response.ok || !payload.success) {
     if (response.status === 401) {
       clearStoredAuthToken();
+      clearApiCache();
     }
     const errorBody = !payload.success ? payload.error : undefined;
     throw new ApiClientError(
@@ -123,6 +196,69 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
   }
 
   return payload.data;
+}
+
+export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const method = (init?.method ?? 'GET').toUpperCase();
+  const storedToken = getStoredAuthToken();
+
+  if (method === 'GET' && isCacheableGetPath(path)) {
+    const scope = storedToken ? storedToken.slice(-12) : 'anon';
+    const cacheKey = `${scope}|${path}`;
+    const now = Date.now();
+    const cached = apiResponseCache.get(cacheKey);
+
+    if (cached && now <= cached.freshUntil) {
+      // Promote LRU entry
+      apiResponseCache.delete(cacheKey);
+      apiResponseCache.set(cacheKey, cached);
+      return cached.data as T;
+    }
+
+    const startNetworkGet = (): Promise<T> => {
+      const existingInflight = inflightGetRequests.get(cacheKey);
+      if (existingInflight) {
+        return existingInflight as Promise<T>;
+      }
+      const startEpoch = apiCacheEpoch;
+      const promise = executeFetchRequest<T>(path, init, storedToken)
+        .then((data) => {
+          if (apiCacheEpoch === startEpoch) {
+            setApiCacheEntry(cacheKey, data);
+          }
+          return data;
+        })
+        .finally(() => {
+          inflightGetRequests.delete(cacheKey);
+        });
+      inflightGetRequests.set(cacheKey, promise);
+      return promise;
+    };
+
+    // Stale-While-Revalidate window: return stale data instantly and refresh in background
+    if (cached && now <= cached.staleUntil) {
+      void startNetworkGet().catch(() => {
+        // Keep stale UI intact if background revalidation fails
+      });
+      return cached.data as T;
+    }
+
+    return startNetworkGet();
+  }
+
+  const data = await executeFetchRequest<T>(path, init, storedToken);
+  if (method !== 'GET') {
+    if (path.startsWith('/auth/logout')) {
+      clearApiCache();
+    } else if (
+      path.startsWith('/quizzes') ||
+      path.startsWith('/games') ||
+      path.startsWith('/admin/quizzes')
+    ) {
+      invalidateApiCache(['/quizzes', '/library', '/report']);
+    }
+  }
+  return data;
 }
 
 export function fetchHealthLive(): Promise<HealthLiveData> {
@@ -190,6 +326,10 @@ export function apiCreateQuiz(input: CreateQuizInput): Promise<QuizDetail> {
 
 export function apiGetQuiz(id: string): Promise<QuizDetail> {
   return apiRequest<QuizDetail>(`/quizzes/${encodeURIComponent(id)}`);
+}
+
+export function apiListQuizResults(id: string): Promise<QuizResultSessionItem[]> {
+  return apiRequest<QuizResultSessionItem[]>(`/quizzes/${encodeURIComponent(id)}/results`);
 }
 
 export function apiUpdateQuiz(id: string, input: UpdateQuizRequest): Promise<QuizDetail> {
