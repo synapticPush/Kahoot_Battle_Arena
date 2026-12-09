@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: quizpulse-backend
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build --workspace=packages/contracts && npm run build --workspace=backend
+    startCommand: npm start --workspace=backend
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: '1'
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
