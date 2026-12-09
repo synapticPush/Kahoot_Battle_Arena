@@ -13,6 +13,7 @@ import {
 import { AiDrawer } from '../components/AiDrawer';
 import { QuestionEditor } from '../components/QuestionEditor';
 import { QuestionList } from '../components/QuestionList';
+import { QuestionPreviewPane } from '../components/QuestionPreviewPane';
 import { ErrorBanner, LoadingState } from '../components/RequestState';
 import {
   ApiClientError,
@@ -21,6 +22,7 @@ import {
   apiUpdateQuiz,
   apiUploadImage,
 } from '../lib/api';
+import { shuffleAllQuizOptions } from '../lib/question-options';
 
 interface QuizDraft {
   title: string;
@@ -298,6 +300,20 @@ export function BuilderPage() {
           <button
             type="button"
             className="btn btn-secondary btn-sm"
+            disabled={!draft.questions.some((q) => q.type === 'MCQ' || q.type === 'MULTI_SELECT')}
+            title="Randomize option positions across all MCQ and Multi-Select questions"
+            onClick={() =>
+              updateDraft((prev) => ({
+                ...prev,
+                questions: shuffleAllQuizOptions(prev.questions),
+              }))
+            }
+          >
+            Shuffle All Options
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
             disabled={!dirty || saveMutation.isPending || staleConflict}
             onClick={triggerSave}
           >
@@ -334,132 +350,174 @@ export function BuilderPage() {
         />
       )}
 
-      <section className="card quiz-settings-card" aria-label="Quiz settings">
-        <div className="form-grid">
-          <label className="field">
-            <span className="field-label">Quiz Title</span>
-            <input
-              type="text"
-              className="input"
-              maxLength={140}
-              value={draft.title}
-              onChange={(e) => updateDraft((prev) => ({ ...prev, title: e.target.value }))}
-            />
-          </label>
-
-          <label className="field">
-            <span className="field-label">Subject</span>
-            <input
-              type="text"
-              className="input"
-              maxLength={80}
-              value={draft.subject}
-              onChange={(e) => updateDraft((prev) => ({ ...prev, subject: e.target.value }))}
-            />
-          </label>
-
-          <label className="field">
-            <span className="field-label">Visibility</span>
-            <select
-              className="input"
-              value={draft.visibility}
-              onChange={(e) =>
-                updateDraft((prev) => ({
-                  ...prev,
-                  visibility: e.target.value as QuizVisibility,
-                }))
-              }
-            >
-              <option value="PRIVATE">Private</option>
-              <option value="PUBLIC">Public Library (Requires Moderation)</option>
-            </select>
-          </label>
+      {draft.questions.length > 0 && (
+        <div className="builder-mobile-nav card" aria-label="Active question quick jump">
+          <span className="badge">
+            Active: {selectedIndex >= 0 ? `Q${selectedIndex + 1}` : 'None'} /{' '}
+            {draft.questions.length}
+          </span>
+          <select
+            aria-label="Jump to question"
+            className="input builder-mobile-select"
+            value={selectedId ?? ''}
+            onChange={(e) => setSelectedId(e.target.value)}
+          >
+            {draft.questions.map((q, idx) => (
+              <option key={q.id} value={q.id}>
+                Q{idx + 1}: {q.text.trim().slice(0, 42) || 'Untitled'}
+              </option>
+            ))}
+          </select>
         </div>
+      )}
 
-        <div className="form-grid">
-          <label className="field">
-            <span className="field-label">Description</span>
-            <input
-              type="text"
-              className="input"
-              maxLength={1000}
-              value={draft.description}
-              onChange={(e) => updateDraft((prev) => ({ ...prev, description: e.target.value }))}
-            />
-          </label>
-
-          <div className="field">
-            <span className="field-label">Cover Image (URL or Upload)</span>
-            <div className="image-upload-row">
-              <input
-                type="url"
-                className="input"
-                value={draft.coverUrl}
-                placeholder="https://example.com/cover.jpg"
-                onChange={(e) => updateDraft((prev) => ({ ...prev, coverUrl: e.target.value }))}
-              />
-              <label className="btn btn-secondary btn-sm upload-btn-label">
-                {uploadingCover ? 'Uploading...' : 'Upload'}
+      <div className="builder-split-layout">
+        <div className="builder-main-col">
+          <section className="card quiz-settings-card" aria-label="Quiz settings">
+            <div className="form-grid">
+              <label className="field">
+                <span className="field-label">Quiz Title</span>
                 <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,image/gif"
-                  hidden
-                  disabled={uploadingCover}
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = '';
-                    if (!file) return;
-                    setUploadingCover(true);
-                    setSaveError('');
-                    try {
-                      const uploaded = await apiUploadImage(file);
-                      updateDraft((prev) => ({ ...prev, coverUrl: uploaded.url }));
-                    } catch (err) {
-                      setSaveError(
-                        err instanceof ApiClientError ? err.message : 'Cover upload failed',
-                      );
-                    } finally {
-                      setUploadingCover(false);
-                    }
-                  }}
+                  type="text"
+                  className="input"
+                  maxLength={140}
+                  value={draft.title}
+                  onChange={(e) => updateDraft((prev) => ({ ...prev, title: e.target.value }))}
                 />
               </label>
+
+              <label className="field">
+                <span className="field-label">Subject</span>
+                <input
+                  type="text"
+                  className="input"
+                  maxLength={80}
+                  value={draft.subject}
+                  onChange={(e) => updateDraft((prev) => ({ ...prev, subject: e.target.value }))}
+                />
+              </label>
+
+              <label className="field">
+                <span className="field-label">Visibility</span>
+                <select
+                  className="input"
+                  value={draft.visibility}
+                  onChange={(e) =>
+                    updateDraft((prev) => ({
+                      ...prev,
+                      visibility: e.target.value as QuizVisibility,
+                    }))
+                  }
+                >
+                  <option value="PRIVATE">Private</option>
+                  <option value="PUBLIC">Public Library (Requires Moderation)</option>
+                </select>
+              </label>
             </div>
+
+            <div className="form-grid">
+              <label className="field">
+                <span className="field-label">Description</span>
+                <input
+                  type="text"
+                  className="input"
+                  maxLength={1000}
+                  value={draft.description}
+                  onChange={(e) =>
+                    updateDraft((prev) => ({ ...prev, description: e.target.value }))
+                  }
+                />
+              </label>
+
+              <div className="field">
+                <span className="field-label">Cover Image (URL or Upload)</span>
+                <div className="image-upload-row">
+                  <input
+                    type="url"
+                    className="input"
+                    value={draft.coverUrl}
+                    placeholder="https://example.com/cover.jpg"
+                    onChange={(e) => updateDraft((prev) => ({ ...prev, coverUrl: e.target.value }))}
+                  />
+                  <label className="btn btn-secondary btn-sm upload-btn-label">
+                    {uploadingCover ? 'Uploading...' : 'Upload'}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      hidden
+                      disabled={uploadingCover}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        setUploadingCover(true);
+                        setSaveError('');
+                        try {
+                          const uploaded = await apiUploadImage(file);
+                          updateDraft((prev) => ({ ...prev, coverUrl: uploaded.url }));
+                        } catch (err) {
+                          setSaveError(
+                            err instanceof ApiClientError ? err.message : 'Cover upload failed',
+                          );
+                        } finally {
+                          setUploadingCover(false);
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <div className="builder-workspace">
+            <QuestionList
+              questions={draft.questions}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              onReorder={(nextQuestions) =>
+                updateDraft((prev) => ({ ...prev, questions: nextQuestions }))
+              }
+              onAdd={handleAddQuestion}
+              onDuplicate={handleDuplicateQuestion}
+              onDelete={handleDeleteQuestion}
+            />
+
+            {selectedQuestion ? (
+              <QuestionEditor
+                question={selectedQuestion}
+                index={selectedIndex}
+                onChange={(updated) =>
+                  updateDraft((prev) => ({
+                    ...prev,
+                    questions: prev.questions.map((q) => (q.id === updated.id ? updated : q)),
+                  }))
+                }
+              />
+            ) : (
+              <section className="q-editor-panel">
+                <p className="muted-note">
+                  Select a question from the list or click <strong>+ Add</strong> to create one.
+                </p>
+              </section>
+            )}
           </div>
         </div>
-      </section>
 
-      <div className="builder-workspace">
-        <QuestionList
-          questions={draft.questions}
-          selectedId={selectedId}
-          onSelect={setSelectedId}
-          onReorder={(nextQuestions) =>
-            updateDraft((prev) => ({ ...prev, questions: nextQuestions }))
-          }
-          onAdd={handleAddQuestion}
-          onDuplicate={handleDuplicateQuestion}
-          onDelete={handleDeleteQuestion}
-        />
-
-        {selectedQuestion ? (
-          <QuestionEditor
-            question={selectedQuestion}
-            index={selectedIndex}
-            onChange={(updated) =>
+        <div className="builder-preview-col">
+          <QuestionPreviewPane
+            questions={draft.questions}
+            selectedIndex={selectedIndex}
+            selectedQuestion={selectedQuestion ?? null}
+            onSelectQuestion={setSelectedId}
+            onUpdateQuestion={(updated) =>
               updateDraft((prev) => ({
                 ...prev,
                 questions: prev.questions.map((q) => (q.id === updated.id ? updated : q)),
               }))
             }
           />
-        ) : (
-          <section className="q-editor-panel">
-            <p className="muted-note">
-              Select a question from the list or click <strong>+ Add</strong> to create one.
-            </p>
-          </section>
-        )}
+        </div>
       </div>
 
       <AiDrawer

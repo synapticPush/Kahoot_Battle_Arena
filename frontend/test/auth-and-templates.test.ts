@@ -3,8 +3,14 @@ import {
   CreateQuizRequestSchema,
   QuestionSchema,
   type LeaderboardEntry,
+  type Question,
   type QuizReviewQuestion,
 } from '@ps04/contracts';
+import {
+  shuffleAllQuizOptions,
+  shuffleQuestionOptions,
+  swapQuestionOptions,
+} from '../src/lib/question-options';
 import { paginateStandings } from '../src/lib/game-state';
 import {
   buildQuizAnswersPdfData,
@@ -459,5 +465,52 @@ describe('player-session localStorage persistence and recovery', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
 
     clearApiCache();
+  });
+
+  it('swaps and shuffles MCQ options while preserving exact correct flags and skipping TRUE_FALSE', () => {
+    const mcq: Question = {
+      id: 'q1',
+      type: 'MCQ',
+      text: 'Which is prime?',
+      imageUrl: '',
+      options: [
+        { id: 'o1', text: '2', isCorrect: true },
+        { id: 'o2', text: '4', isCorrect: false },
+        { id: 'o3', text: '6', isCorrect: false },
+        { id: 'o4', text: '8', isCorrect: false },
+      ],
+      acceptedAnswers: [],
+      timeLimitSec: 20,
+      multiplier: 1,
+      order: 0,
+    };
+
+    const swapped = swapQuestionOptions(mcq, 0, 2);
+    expect(swapped.options.map((o) => o.id)).toEqual(['o3', 'o2', 'o1', 'o4']);
+    expect(swapped.options.find((o) => o.id === 'o1')?.isCorrect).toBe(true);
+    expect(swapped.options.filter((o) => o.isCorrect)).toHaveLength(1);
+
+    const shuffled = shuffleQuestionOptions(mcq, () => 0);
+    expect(shuffled.options.map((o) => o.id)).toEqual(['o2', 'o3', 'o4', 'o1']);
+    expect(shuffled.options[3]?.isCorrect).toBe(true);
+
+    const tf: Question = {
+      id: 'q2',
+      type: 'TRUE_FALSE',
+      text: '2 is even?',
+      imageUrl: '',
+      options: [
+        { id: 't', text: 'True', isCorrect: true },
+        { id: 'f', text: 'False', isCorrect: false },
+      ],
+      acceptedAnswers: [],
+      timeLimitSec: 15,
+      multiplier: 1,
+      order: 1,
+    };
+
+    const batch = shuffleAllQuizOptions([mcq, tf], () => 0);
+    expect(batch[0]?.options.map((o) => o.id)).toEqual(['o2', 'o3', 'o4', 'o1']);
+    expect(batch[1]?.options.map((o) => o.id)).toEqual(['t', 'f']);
   });
 });

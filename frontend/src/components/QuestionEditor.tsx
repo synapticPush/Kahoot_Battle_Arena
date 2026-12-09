@@ -7,6 +7,7 @@ import {
   type QuestionType,
 } from '@ps04/contracts';
 import { ApiClientError, apiUploadImage } from '../lib/api';
+import { shuffleQuestionOptions, swapQuestionOptions } from '../lib/question-options';
 
 interface QuestionEditorProps {
   question: Question;
@@ -364,14 +365,25 @@ export function QuestionEditor({ question, index, onChange }: QuestionEditorProp
                   : 'Answer Options (select 1 correct)'}
             </span>
             {question.type !== 'TRUE_FALSE' && (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={question.options.length >= maxOptions}
-                onClick={addOption}
-              >
-                + Add Option
-              </button>
+              <div className="button-row">
+                {question.options.length >= 2 && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => onChange(shuffleQuestionOptions(question))}
+                  >
+                    Shuffle Options
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={question.options.length >= maxOptions}
+                  onClick={addOption}
+                >
+                  + Add Option
+                </button>
+              </div>
             )}
           </div>
 
@@ -407,14 +419,40 @@ export function QuestionEditor({ question, index, onChange }: QuestionEditorProp
                   />
 
                   {question.type !== 'TRUE_FALSE' && (
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-sm"
-                      disabled={question.options.length <= minOptions}
-                      onClick={() => removeOption(optIndex)}
-                    >
-                      Remove
-                    </button>
+                    <div className="option-reorder-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-xs"
+                        disabled={optIndex === 0}
+                        aria-label={`Move option ${optIndex + 1} up`}
+                        title="Swap with option above"
+                        onClick={() =>
+                          onChange(swapQuestionOptions(question, optIndex, optIndex - 1))
+                        }
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-xs"
+                        disabled={optIndex === question.options.length - 1}
+                        aria-label={`Move option ${optIndex + 1} down`}
+                        title="Swap with option below"
+                        onClick={() =>
+                          onChange(swapQuestionOptions(question, optIndex, optIndex + 1))
+                        }
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-xs"
+                        disabled={question.options.length <= minOptions}
+                        onClick={() => removeOption(optIndex)}
+                      >
+                        Remove
+                      </button>
+                    </div>
                   )}
                 </div>
               );

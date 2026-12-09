@@ -2624,3 +2624,235 @@ code {
   align-items: flex-end;
   gap: 0.75rem;
 }
+
+/* Option Reorder & Swap Actions */
+.option-reorder-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+/* Builder Split-Pane Layout & Sticky Preview */
+.builder-mobile-nav {
+  display: none;
+}
+
+.builder-split-layout {
+  display: grid;
+  gap: 1.1rem;
+  grid-template-columns: minmax(0, 1fr) 370px;
+  align-items: start;
+}
+
+.builder-main-col {
+  min-width: 0;
+}
+
+.builder-preview-col {
+  position: sticky;
+  top: 1rem;
+  align-self: start;
+  min-width: 0;
+}
+
+.builder-sticky-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+}
+
+.preview-jump-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.preview-jump-pill {
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  border: 2px solid #d4d4d8;
+  background: #f8fafc;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.preview-jump-active {
+  background: #46178f;
+  border-color: #46178f;
+  color: #ffffff;
+}
+
+.preview-jump-invalid:not(.preview-jump-active) {
+  border-color: #f59e0b;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.preview-student-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.9rem;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #2b0952, #46178f);
+  color: #ffffff;
+}
+
+.preview-meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.preview-prompt-card {
+  background: #ffffff;
+  color: var(--ink);
+  border-radius: 12px;
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.preview-prompt-text {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.preview-prompt-empty {
+  margin: 0;
+  color: var(--muted);
+  font-style: italic;
+  font-size: 0.9rem;
+}
+
+.preview-code-block {
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  border-radius: 8px;
+  background: #18181b;
+  color: #e4e4e7;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  overflow-x: auto;
+  line-height: 1.45;
+}
+
+.preview-stage-img {
+  width: 100%;
+  max-height: 150px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.preview-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.preview-option-tile {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-bottom: 4px solid rgba(0, 0, 0, 0.28);
+  color: #ffffff;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.preview-option-correct {
+  border-color: #fef08a;
+  box-shadow: 0 0 0 2px #22c55e;
+}
+
+.preview-opt-shape {
+  font-size: 0.9rem;
+  flex-shrink: 0;
+}
+
+.preview-opt-letter {
+  opacity: 0.9;
+  flex-shrink: 0;
+}
+
+.preview-opt-text {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.preview-correct-toggle {
+  margin-left: auto;
+  border: none;
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.preview-correct-on {
+  background: #22c55e;
+  color: #ffffff;
+}
+
+.preview-correct-off {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.preview-typed-box {
+  background: #ffffff;
+  color: var(--ink);
+  border-radius: 12px;
+  padding: 0.75rem;
+}
+
+@media (max-width: 1140px) {
+  .builder-split-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .builder-preview-col {
+    position: static;
+  }
+
+  .builder-sticky-preview {
+    max-height: none;
+  }
+
+  .builder-mobile-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    position: sticky;
+    top: 0.5rem;
+    z-index: 25;
+    margin-bottom: 0.85rem;
+    padding: 0.65rem 0.9rem;
+  }
+
+  .builder-mobile-select {
+    flex: 1;
+    min-width: 180px;
+  }
+}

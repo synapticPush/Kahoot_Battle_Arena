@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import {
   MAX_AI_QUESTIONS_COUNT,
+  MAX_AI_SPECIFICATIONS_CHARS,
   MAX_PDF_BYTES,
   type AiDifficulty,
   type Question,
@@ -32,6 +33,7 @@ export function AiDrawer({ open, remainingCapacity, onClose, onInsertQuestions }
   const [count, setCount] = useState(5);
   const [difficulty, setDifficulty] = useState<AiDifficulty>('MEDIUM');
   const [selectedTypes, setSelectedTypes] = useState<QuestionType[]>(['MCQ', 'TRUE_FALSE']);
+  const [specifications, setSpecifications] = useState('');
   const [clientError, setClientError] = useState('');
 
   const [drafts, setDrafts] = useState<Question[]>([]);
@@ -70,6 +72,9 @@ export function AiDrawer({ open, remainingCapacity, onClose, onInsertQuestions }
     formData.append('count', String(count));
     formData.append('difficulty', difficulty);
     formData.append('types', JSON.stringify(selectedTypes));
+    if (specifications.trim()) {
+      formData.append('specifications', specifications.trim());
+    }
 
     if (sourceMode === 'TOPIC') {
       if (!topic.trim()) {
@@ -217,6 +222,23 @@ export function AiDrawer({ open, remainingCapacity, onClose, onInsertQuestions }
               ))}
             </div>
           </div>
+
+          <label className="field">
+            <div className="q-list-header" style={{ marginBottom: 0 }}>
+              <span className="field-label">Custom Specifications &amp; Style (Optional)</span>
+              <span className="muted-note">
+                {specifications.length} / {MAX_AI_SPECIFICATIONS_CHARS}
+              </span>
+            </div>
+            <textarea
+              className="input textarea"
+              rows={3}
+              maxLength={MAX_AI_SPECIFICATIONS_CHARS}
+              placeholder="e.g., Include short JavaScript/Python code snippets, focus on conceptual edge cases, avoid trivial definitions, keep options concise..."
+              value={specifications}
+              onChange={(e) => setSpecifications(e.target.value)}
+            />
+          </label>
 
           {(clientError || serverError) && (
             <ErrorBanner
