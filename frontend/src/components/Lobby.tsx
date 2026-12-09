@@ -10,12 +10,14 @@ interface LobbyProps {
   locked: boolean;
   autoAdvance: boolean;
   showCorrectOption: boolean;
+  showLeaderboardAfterEachQuestion: boolean;
   players: LobbyPlayerSummary[];
   connectedCount: number;
   onStart: () => void;
   onToggleLock: () => void;
   onToggleAutoAdvance: () => void;
   onToggleShowCorrectOption: () => void;
+  onToggleShowLeaderboard: () => void;
   onKick: (playerId: string) => void;
   onRename: (playerId: string, nickname: string) => void;
   isBusy?: boolean;
@@ -47,12 +49,14 @@ export function Lobby({
   locked,
   autoAdvance,
   showCorrectOption,
+  showLeaderboardAfterEachQuestion,
   players,
   connectedCount,
   onStart,
   onToggleLock,
   onToggleAutoAdvance,
   onToggleShowCorrectOption,
+  onToggleShowLeaderboard,
   onKick,
   onRename,
   isBusy = false,
@@ -155,6 +159,16 @@ export function Lobby({
             onClick={onToggleShowCorrectOption}
           >
             Show Correct Answer to Players: <strong>{showCorrectOption ? 'ON' : 'OFF'}</strong>
+          </button>
+          <button
+            type="button"
+            className={`toggle-switch-btn ${showLeaderboardAfterEachQuestion ? 'toggle-on' : 'toggle-off'}`}
+            aria-pressed={showLeaderboardAfterEachQuestion}
+            disabled={isBusy}
+            onClick={onToggleShowLeaderboard}
+          >
+            Show Leaderboard After Question:{' '}
+            <strong>{showLeaderboardAfterEachQuestion ? 'ON' : 'OFF'}</strong>
           </button>
           <button
             type="button"

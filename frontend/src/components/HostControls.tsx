@@ -6,6 +6,7 @@ interface HostControlsProps {
   locked: boolean;
   autoAdvance: boolean;
   showCorrectOption: boolean;
+  showLeaderboardAfterEachQuestion: boolean;
   connectedPlayers: number;
   currentIndex: number;
   totalQuestions: number;
@@ -21,6 +22,7 @@ interface HostControlsProps {
   onToggleLock: () => void;
   onToggleAutoAdvance: () => void;
   onToggleShowCorrectOption: () => void;
+  onToggleShowLeaderboard: () => void;
   onEnd: () => void;
   onToggleSound: () => void;
   onToggleReducedMotion: () => void;
@@ -32,6 +34,7 @@ export function HostControls({
   locked,
   autoAdvance,
   showCorrectOption,
+  showLeaderboardAfterEachQuestion,
   connectedPlayers,
   currentIndex,
   totalQuestions,
@@ -47,6 +50,7 @@ export function HostControls({
   onToggleLock,
   onToggleAutoAdvance,
   onToggleShowCorrectOption,
+  onToggleShowLeaderboard,
   onEnd,
   onToggleSound,
   onToggleReducedMotion,
@@ -104,7 +108,9 @@ export function HostControls({
             {phase === 'REVEAL'
               ? isLastQuestion
                 ? 'Show Podium'
-                : 'Show Leaderboard'
+                : showLeaderboardAfterEachQuestion
+                  ? 'Show Leaderboard'
+                  : 'Next Question'
               : phase === 'LEADERBOARD'
                 ? 'Next Question'
                 : 'Finish Game'}
@@ -149,6 +155,16 @@ export function HostControls({
             onClick={onToggleShowCorrectOption}
           >
             Show Correct Answer: <strong>{showCorrectOption ? 'ON' : 'OFF'}</strong>
+          </button>
+          <button
+            type="button"
+            className={`toggle-switch-btn ${showLeaderboardAfterEachQuestion ? 'toggle-on' : 'toggle-off'}`}
+            aria-pressed={showLeaderboardAfterEachQuestion}
+            disabled={isBusy}
+            onClick={onToggleShowLeaderboard}
+          >
+            Leaderboard After Question:{' '}
+            <strong>{showLeaderboardAfterEachQuestion ? 'ON' : 'OFF'}</strong>
           </button>
           <button
             type="button"

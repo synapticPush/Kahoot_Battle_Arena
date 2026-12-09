@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CreateQuizRequestSchema, QuestionSchema } from '@ps04/contracts';
+import {
+  CreateQuizRequestSchema,
+  QuestionSchema,
+  type LeaderboardEntry,
+  type QuizReviewQuestion,
+} from '@ps04/contracts';
+import { paginateStandings } from '../src/lib/game-state';
+import { buildQuizAnswersPdfData, buildResultScorecardPdfData } from '../src/lib/pdf-export';
 import {
   STARTER_TEMPLATES,
   STARTER_TEMPLATE_CATEGORIES,
@@ -267,5 +274,104 @@ describe('player-session localStorage persistence and recovery', () => {
 
     clearStoredAuthToken();
     expect(getStoredAuthToken()).toBeNull();
+  });
+
+  it('paginates full podium standings at 10 rows per page and clamps out-of-range pages', () => {
+    const entries: LeaderboardEntry[] = Array.from({ length: 23 }, (_, idx) => ({
+      playerId: `p-${idx + 1}`,
+      nickname: `Player ${idx + 1}`,
+      score: (25 - idx) * 100,
+      rank: idx + 1,
+      rankDelta: 0,
+      streak: 1,
+    }));
+
+    const p1 = paginateStandings(entries, 1);
+    expect(p1.page).toBe(1);
+    expect(p1.totalPages).toBe(3);
+    expect(p1.pageEntries).toHaveLength(10);
+    expect(p1.pageEntries[0]?.rank).toBe(1);
+
+    const p3 = paginateStandings(entries, 99);
+    expect(p3.page).toBe(3);
+    expect(p3.pageEntries).toHaveLength(3);
+    expect(p3.pageEntries[0]?.rank).toBe(21);
+
+    const empty = paginateStandings([], 2);
+    expect(empty.page).toBe(1);
+    expect(empty.totalPages).toBe(1);
+    expect(empty.pageEntries).toHaveLength(0);
+  });
+
+  it('builds structured Quiz & Answers and Result Scorecard PDF datasets accurately', () => {
+    const quizReview: QuizReviewQuestion[] = [
+      {
+        questionIndex: 0,
+        type: 'MCQ',
+        text: 'Which protocol powers real-time Socket.IO fallback?',
+        timeLimitSec: 20,
+        options: [
+          { id: 'o1', text: 'HTTP Long Polling', isCorrect: true },
+          { id: 'o2', text: 'FTP', isCorrect: false },
+        ],
+        acceptedAnswers: [],
+      },
+      {
+        questionIndex: 1,
+        type: 'TYPED_ANSWER',
+        text: 'Name the runtime.',
+        timeLimitSec: 25,
+        options: [],
+        acceptedAnswers: ['Node.js', 'node'],
+      },
+    ];
+
+    const quizData = buildQuizAnswersPdfData({
+      quizTitle: 'Realtime Systems',
+      quizReview,
+    });
+    expect(quizData.totalQuestions).toBe(2);
+    expect(quizData.questions[0]?.options[0]?.letter).toBe('A');
+    expect(quizData.questions[0]?.options[0]?.isCorrect).toBe(true);
+    expect(quizData.questions[1]?.acceptedAnswers).toEqual(['Node.js', 'node']);
+
+    const scorecard = buildResultScorecardPdfData({
+      quizTitle: 'Realtime Systems',
+      playerName: 'Aarav',
+      rank: 2,
+      totalPlayers: 12,
+      score: 1850,
+      podiumEntries: [
+        { playerId: 'x1', nickname: 'Champion', score: 1990, rank: 1, rankDelta: 0, streak: 2 },
+        { playerId: 'x2', nickname: 'Aarav', score: 1850, rank: 2, rankDelta: 1, streak: 1 },
+      ],
+      quizReview,
+      questionOutcomes: [
+        {
+          questionIndex: 0,
+          submittedOptionIds: ['o1'],
+          submittedText: null,
+          correct: true,
+          points: 950,
+          responseMs: 1200,
+        },
+        {
+          questionIndex: 1,
+          submittedOptionIds: [],
+          submittedText: 'deno',
+          correct: false,
+          points: 0,
+          responseMs: 3000,
+        },
+      ],
+    });
+
+    expect(scorecard.rankLabel).toBe('#2 of 12');
+    expect(scorecard.accuracyPercent).toBe(50);
+    expect(scorecard.topThree).toHaveLength(2);
+    expect(scorecard.breakdown[0]?.status).toBe('Correct');
+    expect(scorecard.breakdown[0]?.yourAnswer).toBe('HTTP Long Polling');
+    expect(scorecard.breakdown[1]?.status).toBe('Incorrect');
+    expect(scorecard.breakdown[1]?.correctAnswer).toBe('Node.js, node');
   });
 });

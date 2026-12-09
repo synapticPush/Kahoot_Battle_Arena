@@ -86,6 +86,7 @@ describe('Phase 2 client game-state reducers', () => {
       locked: false,
       autoAdvance: true,
       showCorrectOption: true,
+      showLeaderboardAfterEachQuestion: true,
       paused: false,
       pauseReason: null,
       pausedRemainingMs: 0,
@@ -162,7 +163,7 @@ describe('Phase 2 client game-state reducers', () => {
     expect(host.connectedPlayers).toBe(1);
   });
 
-  it('syncs autoAdvance and showCorrectOption on SETTINGS_UPDATED', () => {
+  it('syncs autoAdvance, showCorrectOption, and showLeaderboardAfterEachQuestion on SETTINGS_UPDATED', () => {
     const updatedHost = hostGameReducer(initialHostGameState, {
       type: 'SETTINGS_UPDATED',
       payload: {
@@ -171,10 +172,12 @@ describe('Phase 2 client game-state reducers', () => {
         stateVersion: 4,
         autoAdvance: false,
         showCorrectOption: false,
+        showLeaderboardAfterEachQuestion: false,
       },
     });
     expect(updatedHost.autoAdvance).toBe(false);
     expect(updatedHost.showCorrectOption).toBe(false);
+    expect(updatedHost.showLeaderboardAfterEachQuestion).toBe(false);
     expect(updatedHost.stateVersion).toBe(4);
 
     const updatedPlayer = playerGameReducer(initialPlayerGameState, {
@@ -185,10 +188,12 @@ describe('Phase 2 client game-state reducers', () => {
         stateVersion: 4,
         autoAdvance: false,
         showCorrectOption: false,
+        showLeaderboardAfterEachQuestion: false,
       },
     });
     expect(updatedPlayer.autoAdvance).toBe(false);
     expect(updatedPlayer.showCorrectOption).toBe(false);
+    expect(updatedPlayer.showLeaderboardAfterEachQuestion).toBe(false);
     expect(updatedPlayer.stateVersion).toBe(4);
   });
 });

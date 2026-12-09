@@ -10,6 +10,7 @@ import type {
   GameSettingsUpdatedPayload,
   GameStatus,
   HostSnapshot,
+  LeaderboardEntry,
   LeaderboardPayload,
   LobbyPlayerSummary,
   LobbyPlayersEvent,
@@ -20,6 +21,30 @@ import type {
   QuestionRevealPayload,
   QuestionShowPayload,
 } from '@ps04/contracts';
+
+export const STANDINGS_PAGE_SIZE = 10;
+
+export function paginateStandings(
+  entries: LeaderboardEntry[],
+  requestedPage: number,
+  pageSize = STANDINGS_PAGE_SIZE,
+): {
+  page: number;
+  totalPages: number;
+  pageEntries: LeaderboardEntry[];
+  startRank: number;
+} {
+  const safeSize = Math.max(1, pageSize);
+  const totalPages = Math.max(1, Math.ceil(entries.length / safeSize));
+  const page = Math.min(Math.max(1, Math.floor(requestedPage)), totalPages);
+  const startIdx = (page - 1) * safeSize;
+  return {
+    page,
+    totalPages,
+    pageEntries: entries.slice(startIdx, startIdx + safeSize),
+    startRank: entries.length === 0 ? 0 : startIdx + 1,
+  };
+}
 
 export interface HostGameState {
   connectionState: 'connecting' | 'connected' | 'reconnecting' | 'error';
@@ -35,6 +60,7 @@ export interface HostGameState {
   locked: boolean;
   autoAdvance: boolean;
   showCorrectOption: boolean;
+  showLeaderboardAfterEachQuestion: boolean;
   paused: boolean;
   pauseReason: string | null;
   pausedRemainingMs: number;
@@ -68,6 +94,7 @@ export const initialHostGameState: HostGameState = {
   locked: false,
   autoAdvance: true,
   showCorrectOption: true,
+  showLeaderboardAfterEachQuestion: true,
   paused: false,
   pauseReason: null,
   pausedRemainingMs: 0,
@@ -131,6 +158,7 @@ export function hostGameReducer(state: HostGameState, action: HostGameAction): H
         locked: s.locked,
         autoAdvance: s.autoAdvance ?? true,
         showCorrectOption: s.showCorrectOption ?? true,
+        showLeaderboardAfterEachQuestion: s.showLeaderboardAfterEachQuestion ?? true,
         paused: s.paused,
         pauseReason: s.pauseReason,
         pausedRemainingMs: s.pausedRemainingMs,
@@ -279,6 +307,8 @@ export function hostGameReducer(state: HostGameState, action: HostGameAction): H
         ...state,
         autoAdvance: action.payload.autoAdvance,
         showCorrectOption: action.payload.showCorrectOption,
+        showLeaderboardAfterEachQuestion:
+          action.payload.showLeaderboardAfterEachQuestion ?? state.showLeaderboardAfterEachQuestion,
         stateVersion: action.payload.stateVersion,
       };
     }
@@ -306,6 +336,7 @@ export interface PlayerGameState {
   serverOffsetMs: number;
   autoAdvance: boolean;
   showCorrectOption: boolean;
+  showLeaderboardAfterEachQuestion: boolean;
   paused: boolean;
   pauseReason: string | null;
   pausedRemainingMs: number;
@@ -344,6 +375,7 @@ export const initialPlayerGameState: PlayerGameState = {
   serverOffsetMs: 0,
   autoAdvance: true,
   showCorrectOption: true,
+  showLeaderboardAfterEachQuestion: true,
   paused: false,
   pauseReason: null,
   pausedRemainingMs: 0,
@@ -417,6 +449,7 @@ export function playerGameReducer(
         serverOffsetMs: s.serverNow - Date.now(),
         autoAdvance: s.autoAdvance ?? true,
         showCorrectOption: s.showCorrectOption ?? true,
+        showLeaderboardAfterEachQuestion: s.showLeaderboardAfterEachQuestion ?? true,
         paused: s.paused,
         pauseReason: s.pauseReason,
         pausedRemainingMs: s.pausedRemainingMs,
@@ -587,6 +620,8 @@ export function playerGameReducer(
         ...state,
         autoAdvance: action.payload.autoAdvance,
         showCorrectOption: action.payload.showCorrectOption,
+        showLeaderboardAfterEachQuestion:
+          action.payload.showLeaderboardAfterEachQuestion ?? state.showLeaderboardAfterEachQuestion,
         stateVersion: action.payload.stateVersion,
       };
     }

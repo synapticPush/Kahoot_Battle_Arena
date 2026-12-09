@@ -227,6 +227,7 @@ export function HostGamePage() {
         locked={state.locked}
         autoAdvance={state.autoAdvance}
         showCorrectOption={state.showCorrectOption}
+        showLeaderboardAfterEachQuestion={state.showLeaderboardAfterEachQuestion}
         connectedPlayers={state.connectedPlayers}
         currentIndex={state.currentIndex}
         totalQuestions={state.totalQuestions}
@@ -246,6 +247,11 @@ export function HostGamePage() {
         onToggleShowCorrectOption={() =>
           void sendCommand('host:update_settings', {
             showCorrectOption: !state.showCorrectOption,
+          })
+        }
+        onToggleShowLeaderboard={() =>
+          void sendCommand('host:update_settings', {
+            showLeaderboardAfterEachQuestion: !state.showLeaderboardAfterEachQuestion,
           })
         }
         onEnd={() => void sendCommand('host:end')}
@@ -297,6 +303,7 @@ export function HostGamePage() {
           locked={state.locked}
           autoAdvance={state.autoAdvance}
           showCorrectOption={state.showCorrectOption}
+          showLeaderboardAfterEachQuestion={state.showLeaderboardAfterEachQuestion}
           players={state.players}
           connectedCount={state.connectedPlayers}
           isBusy={isBusy}
@@ -308,6 +315,11 @@ export function HostGamePage() {
           onToggleShowCorrectOption={() =>
             void sendCommand('host:update_settings', {
               showCorrectOption: !state.showCorrectOption,
+            })
+          }
+          onToggleShowLeaderboard={() =>
+            void sendCommand('host:update_settings', {
+              showLeaderboardAfterEachQuestion: !state.showLeaderboardAfterEachQuestion,
             })
           }
           onKick={(playerId) => void sendCommand('host:kick', { playerId })}
@@ -405,7 +417,12 @@ export function HostGamePage() {
       {(state.phase === 'PODIUM' || state.phase === 'ENDED') && (
         <main className="stack-main">
           {state.podium && (
-            <Podium entries={state.podium.entries} totalPlayers={state.podium.totalPlayers} />
+            <Podium
+              entries={state.podium.entries}
+              totalPlayers={state.podium.totalPlayers}
+              quizTitle={state.podium.quizTitle ?? state.quizTitle}
+              quizReview={state.podium.quizReview}
+            />
           )}
           <section className="card">
             <h1 className="page-title">

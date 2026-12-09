@@ -1,4 +1,5 @@
 import confetti from 'canvas-confetti';
+import { motion } from 'framer-motion';
 import { useEffect, useReducer, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -289,11 +290,33 @@ export function PlayPage() {
           )}
 
           {state.answerLocked && (
-            <div className="state-box answer-locked-box">
-              <span className="badge badge-ok">Answer Locked</span>
-              <h2 className="empty-title">Got it!</h2>
-              <p className="state-text">Waiting for the timer or other players...</p>
-            </div>
+            <motion.div
+              className="state-box answer-locked-box answer-submitted-neutral"
+              initial={{ scale: 0.96, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ duration: 0.22 }}
+            >
+              <span className="badge badge-submitted">Answer Submitted</span>
+              <h2 className="empty-title">Answer Submitted</h2>
+              <p className="state-text">Waiting for other players...</p>
+              {state.currentQuestion.type === 'TYPED_ANSWER' && state.submittedText && (
+                <div className="submitted-preview-pill">
+                  Locked in: <strong>&ldquo;{state.submittedText}&rdquo;</strong>
+                </div>
+              )}
+              {state.currentQuestion.type !== 'TYPED_ANSWER' &&
+                state.submittedOptionIds.length > 0 && (
+                  <div className="submitted-preview-pill">
+                    Locked in:{' '}
+                    <strong>
+                      {state.currentQuestion.options
+                        .filter((opt) => state.submittedOptionIds.includes(opt.id))
+                        .map((opt) => opt.text)
+                        .join(', ')}
+                    </strong>
+                  </div>
+                )}
+            </motion.div>
           )}
 
           {!state.answerPending && !state.answerLocked && (
@@ -375,37 +398,100 @@ export function PlayPage() {
         <main className="card player-center-card">
           {!state.showCorrectOption ? (
             <>
-              <span className="badge badge-ok">Answer Submitted</span>
+              <span className="badge badge-submitted">Answer Submitted</span>
               <h1 className="page-title">Answer Submitted / Locked</h1>
               <p className="page-subtitle">
                 Your response has been recorded. Waiting for the host to continue...
               </p>
             </>
           ) : state.lastResult ? (
-            <>
-              <span
-                className={`badge ${
-                  state.lastResult.correct === true
-                    ? 'badge-ok'
-                    : state.lastResult.correct === false
-                      ? 'badge-warn'
-                      : 'badge-muted'
-                }`}
+            state.lastResult.correct === true ? (
+              <motion.div
+                className="reveal-celebration"
+                initial={{ scale: 0.8, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ type: 'spring', stiffness: 320, damping: 18 }}
               >
-                {state.lastResult.correct === true
-                  ? 'Correct!'
-                  : state.lastResult.correct === false
-                    ? 'Incorrect'
-                    : 'Poll Recorded'}
-              </span>
-              <h1 className="page-title">+{state.lastResult.points.toLocaleString()} pts</h1>
-              {state.lastResult.streakBonus > 0 && (
-                <p className="muted-note">
-                  Base {state.lastResult.basePoints} + Streak Bonus {state.lastResult.streakBonus}
+                <motion.div
+                  className="celebration-check-ring"
+                  initial={{ rotate: -18, scale: 0.5 }}
+                  animate={{ rotate: 0, scale: 1 }}
+                  transition={{ type: 'spring', stiffness: 400, damping: 14 }}
+                  aria-hidden="true"
+                >
+                  ✓
+                </motion.div>
+                <span className="badge badge-ok">Correct Answer!</span>
+                <motion.h1
+                  className="page-title celebration-points"
+                  initial={{ y: 12, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  transition={{ delay: 0.08 }}
+                >
+                  +{state.lastResult.points.toLocaleString()} pts
+                </motion.h1>
+                {state.lastResult.streak >= 2 && (
+                  <span className="badge badge-streak">🔥 {state.lastResult.streak}x Streak!</span>
+                )}
+                {state.lastResult.streakBonus > 0 && (
+                  <p className="muted-note">
+                    Base {state.lastResult.basePoints} + Streak Bonus {state.lastResult.streakBonus}
+                  </p>
+                )}
+                {state.reveal && state.reveal.type !== 'POLL' && (
+                  <div className="reveal-correct-callout">
+                    <strong>Correct Answer:</strong>{' '}
+                    {state.reveal.type === 'TYPED_ANSWER'
+                      ? state.reveal.acceptedAnswers.join(', ')
+                      : (state.currentQuestion?.options
+                          .filter((opt) => state.reveal!.correctOptionIds.includes(opt.id))
+                          .map((opt) => opt.text)
+                          .join(', ') ?? '')}
+                  </div>
+                )}
+                <p className="page-subtitle">
+                  Current Rank: <strong>#{state.lastResult.rank}</strong> of{' '}
+                  {state.lastResult.totalPlayers} · Total: {state.lastResult.score.toLocaleString()}{' '}
+                  pts
                 </p>
-              )}
+              </motion.div>
+            ) : (
+              <motion.div
+                className="reveal-supportive"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+              >
+                <span
+                  className={`badge ${
+                    state.lastResult.correct === false ? 'badge-warn' : 'badge-muted'
+                  }`}
+                >
+                  {state.lastResult.correct === false ? 'Not Quite!' : 'Poll Recorded'}
+                </span>
+                <h1 className="page-title">+{state.lastResult.points.toLocaleString()} pts</h1>
+                {state.reveal && state.reveal.type !== 'POLL' && (
+                  <div className="reveal-correct-callout">
+                    <strong>Correct Answer:</strong>{' '}
+                    {state.reveal.type === 'TYPED_ANSWER'
+                      ? state.reveal.acceptedAnswers.join(', ')
+                      : (state.currentQuestion?.options
+                          .filter((opt) => state.reveal!.correctOptionIds.includes(opt.id))
+                          .map((opt) => opt.text)
+                          .join(', ') ?? '')}
+                  </div>
+                )}
+                <p className="page-subtitle">
+                  Current Rank: <strong>#{state.lastResult.rank}</strong> of{' '}
+                  {state.lastResult.totalPlayers} · Total: {state.lastResult.score.toLocaleString()}{' '}
+                  pts
+                </p>
+              </motion.div>
+            )
+          ) : (
+            <>
+              <h1 className="page-title">Time&apos;s Up!</h1>
               {state.reveal && state.reveal.type !== 'POLL' && (
-                <p className="muted-note">
+                <div className="reveal-correct-callout">
                   <strong>Correct Answer:</strong>{' '}
                   {state.reveal.type === 'TYPED_ANSWER'
                     ? state.reveal.acceptedAnswers.join(', ')
@@ -413,18 +499,9 @@ export function PlayPage() {
                         .filter((opt) => state.reveal!.correctOptionIds.includes(opt.id))
                         .map((opt) => opt.text)
                         .join(', ') ?? '')}
-                </p>
+                </div>
               )}
-              <p className="page-subtitle">
-                Current Rank: <strong>#{state.lastResult.rank}</strong> of{' '}
-                {state.lastResult.totalPlayers} · Total: {state.lastResult.score.toLocaleString()}{' '}
-                pts
-              </p>
-            </>
-          ) : (
-            <>
-              <h1 className="page-title">Time&apos;s Up!</h1>
-              <p className="page-subtitle">Waiting for the leaderboard...</p>
+              <p className="page-subtitle">Waiting for the next round...</p>
             </>
           )}
         </main>
@@ -466,7 +543,15 @@ export function PlayPage() {
           </section>
 
           {state.podium && (
-            <Podium entries={state.podium.entries} totalPlayers={state.podium.totalPlayers} />
+            <Podium
+              entries={state.podium.entries}
+              totalPlayers={state.podium.totalPlayers}
+              quizTitle={state.podium.quizTitle ?? state.quizTitle}
+              quizReview={state.podium.quizReview}
+              currentPlayerId={state.playerId}
+              currentPlayerName={state.nickname}
+              currentPlayerStanding={state.finalStanding}
+            />
           )}
         </main>
       )}
